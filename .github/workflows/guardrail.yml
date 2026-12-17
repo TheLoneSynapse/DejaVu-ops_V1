@@ -1,0 +1,93 @@
+name: deploy-guardrail
+
+# Enforces the capacity rules adopted on the base branch. Pull requests are
+# treated as data: the checker and the rules are read from the base branch, so a
+# PR cannot relax the rule it is checked against.
+
+on:
+  pull_request:
+    paths:
+      - "**/*.yaml"
+      - "**/*.yml"
+      - ".dejavu/rules/**"
+      - "tools/dejavu_guardrail.py"
+      - "backend/app/guardrails/**"
+      - ".github/workflows/guardrail.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  capacity-guardrail:
+    name: capacity guardrail
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the checker's only dependency
+        run: python -m pip install --quiet pyyaml
+
+      - name: Fetch the base branch
+        run: |
+          git fetch --no-tags origin \
+            "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+
+      - name: Read the trusted checker and rules from the base branch
+        run: |
+          mkdir -p .guardrail-base
+          git archive "origin/${{ github.base_ref }}" \
+            .dejavu tools backend/app | tar -x -C .guardrail-base
+
+      # Bootstrap order matters: the checker and rules are taken from the base
+      # branch, so a base branch that predates rule-declared manifests would
+      # scan the demonstration fixtures instead of the deployment. Fail with the
+      # exact next step instead of producing a misleading verdict.
+      - name: Ensure the trusted checker supports rule-declared manifests
+        run: |
+          if ! grep -q "declares no manifest paths" .guardrail-base/tools/dejavu_guardrail.py; then
+            echo "::error title=Guardrail bootstrap required::The base branch checker predates rule-declared manifest paths. Merge the guardrail update (checker + adopted rule that lists manifests) first, then re-run this PR."
+            exit 1
+          fi
+
+      - name: Evaluate the manifests declared by the adopted rule
+        id: evaluate
+        run: |
+          python .guardrail-base/tools/dejavu_guardrail.py check \
+            --rules .guardrail-base/.dejavu/rules \
+            --rule checkout-db-pool-budget \
+            --base "origin/${{ github.base_ref }}" \
+            --head . \
+            --github \
+            --result-file /tmp/guardrail-result.json
+
+      # Post check events to the notification service (auth via NOTIFICATION_SECRET).
+      # This runs even if the evaluator fails, so reporting/notification still
+      # works while preserving the failing job conclusion.
+      - name: Post check events to notification service
+        if: always()
+        continue-on-error: true
+        env:
+          NOTIFICATION_SECRET: ${{ secrets.NOTIFICATION_SECRET }}
+          APP_URL: ${{ vars.APP_URL }}
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$NOTIFICATION_SECRET" ]; then
+            echo "Notifications are not configured; capacity check result is unchanged."
+            exit 0
+          fi
+          python .guardrail-base/tools/dejavu_guardrail.py notify \
+            --rules .guardrail-base/.dejavu/rules \
+            --rule checkout-db-pool-budget \
+            --app-url "$APP_URL" \
+            --secret "$NOTIFICATION_SECRET" \
+            --github \
+            --result-file /tmp/guardrail-result.json
