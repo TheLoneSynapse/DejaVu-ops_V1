@@ -8,7 +8,11 @@ services:
     env_file:
       - ../backend/.env
     volumes:
-      - ../backend:/app
+      - ../backend:/repo/backend
+      - ../.dejavu:/repo/.dejavu
+      - ../demo:/repo/demo
+      - ../deploy:/repo/deploy
+      - ../tools:/repo/tools
     restart: unless-stopped
 
   frontend:

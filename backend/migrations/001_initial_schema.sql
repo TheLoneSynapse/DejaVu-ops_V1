@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS events (
     actor TEXT NOT NULL DEFAULT 'unknown',
     type TEXT NOT NULL CHECK (type IN ('action', 'hypothesis', 'observation', 'outcome')),
     content TEXT NOT NULL,
-    embedding vector(1536),
+    embedding vector(768),
     raw_ref TEXT,
     confidence REAL DEFAULT 1.0 CHECK (confidence >= 0 AND confidence <= 1),
     references_prior_event UUID REFERENCES events(id)
@@ -52,7 +52,7 @@ CREATE INDEX IF NOT EXISTS idx_events_embedding ON events
 
 -- Function for semantic search of similar events
 CREATE OR REPLACE FUNCTION search_similar_events(
-    query_embedding vector(1536),
+    query_embedding vector(768),
     match_threshold float DEFAULT 0.85,
     match_count int DEFAULT 5,
     filter_type text DEFAULT NULL
