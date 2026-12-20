@@ -82,7 +82,7 @@ test('approved lesson becomes live advice, keeps provenance and persists feedbac
   await review.getByRole('button', { name: 'Approve lesson', exact: true }).click();
   await expect(review).toContainText('Approval: approved');
   await expect(review.getByLabel('Workspace review key')).toHaveValue('');
-  await page.getByRole('button', { name: 'Incidents', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Workspace view' }).getByRole('button', { name: 'Incidents', exact: true }).click();
   const companion = page.getByRole('region', { name: 'Incident companion' });
   await expect(companion).toBeVisible();
   await companion.getByLabel('Incident service').fill('checkout-api');
@@ -102,7 +102,7 @@ test('approved lesson becomes live advice, keeps provenance and persists feedbac
   await expect(companion).toContainText('Shared team feedback: irrelevant');
   expect((await (await request.post('http://127.0.0.1:8000/test/action')).json()).warnings).toHaveLength(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Incidents', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Workspace view' }).getByRole('button', { name: 'Incidents', exact: true }).click();
   await expect(companion).toContainText('Shared team feedback: irrelevant');
   await expect(companion.locator('.companion-warning')).toHaveCount(1);
   await companion.getByRole('button', { name: 'Open lesson', exact: true }).click();
