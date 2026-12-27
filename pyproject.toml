@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel>=0.40"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dejavu-ops"
+version = "1.0.0a1"
+description = "Incident memory with evidence-backed advisory retrieval and deterministic Kubernetes deployment guardrails."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+# Minimal core SDK dependencies (credential-free offline operation).
+dependencies = [
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "pyyaml>=6.0.2",
+    "httpx>=0.28.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0",
+    "httpx>=0.28.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6.0",
+    "mypy>=1.11.0",
+    "pip-audit>=2.7.0",
+]
+
+[project.scripts]
+dejavu-guardrail = "dejavu_ops.cli:main"
+
+# Explicit packaging allowlist — excludes .env, credentials, caches, node_modules,
+# eval datasets, screenshots, pitch media, and test fixtures from built wheels/sdists.
+[tool.setuptools]
+include-package-data = false
+package-dir = { "dejavu_ops" = "dejavu_ops", "app" = "backend/app" }
+packages = [
+    "dejavu_ops",
+    "app",
+    "app.guardrails",
+    "app.models",
+    "app.services",
+]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["*.json", "*.env*", "*.pyc", "*.log", "*.mp4", "*.pptx", "*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+python_files = ["test_*.py"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+exclude = [".git", "frontend/node_modules", "frontend/dist", "backend/.venv", "tmp"]
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "S"]
+ignore = ["E501", "S101", "S105", "S106", "S603", "S607"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+files = ["dejavu_ops", "backend/app/guardrails", "backend/app/security.py", "backend/app/models/incident_memory.py"]

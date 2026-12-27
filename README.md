@@ -1,231 +1,258 @@
 # DejaVu Ops
 
-**Turn incident experience into reviewed advice and reproducible pre-merge checks.**
+**Evidence-backed incident memory and deterministic pre-merge Kubernetes guardrails.**
 
-Built by **APEX SYNAPSE** for **HackWithHyderabad 4.0**.
+[![Status: Experimental](https://img.shields.io/badge/status-experimental%20alpha-amber)](#release-status--honest-limitations)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](#installation)
+[![Offline Toolkit](https://img.shields.io/badge/offline%20mode-credential--free-10b981)](#5-minute-offline-quick-start)
 
-DejaVu Ops combines an incident workspace, **Hindsight agent memory (`aretain` / `arecall` / `areflect`)**, a shared Experience Library and a deterministic deployment guardrail. Developers retain and recall evidence from previous failures during an incident, approve a lesson for their service, and adopt a supported capacity rule that checks proposed Kubernetes deployments before merge.
+> **Security notice (before public deployment):** Early Git history contained real credentials (removed from the working tree on `engineering/security-hardening`). Owner-gated key rotation, `git filter-repo` history cleanup, and Supabase migration `010` are still pending before any live deployment. See [CREDENTIAL_ROTATION_GUIDE.md](CREDENTIAL_ROTATION_GUIDE.md), [GIT_HISTORY_CLEANUP_GUIDE.md](GIT_HISTORY_CLEANUP_GUIDE.md), and [SECURITY.md](SECURITY.md).
 
-The guardrail enforces **one failure class: database connection-pool demand exceeding a service's verified allocation during a rollout**. Retrieved lessons and AI forecasts are advisory; they do not automatically become blocking rules.
+---
 
-## What is implemented
+## The Problem
 
-| Area | Current behavior |
-| --- | --- |
-| Deploy check | Structured YAML evaluation, arithmetic, offending line, source incident and a suggested pool size previewed with the same evaluator |
-| Rules | Evidence-backed drafts, explicit allocation/reviewer input, adoption and version history; CI trusts rules committed to the base branch |
-| Incidents | Structured events, historical-action warnings, Hindsight memory recall/reflect, AI-assisted cascade predictions, causal graph and draft/final post-mortems |
-| Hindsight memory | `dejavu-ops` memory bank retaining incident events, approved lessons and Useful/Irrelevant feedback (`aretain` / `arecall` / `areflect`), surfaced via the live Memory Console bar |
-| Experiences | Role/category filters, full lessons, attribution, JSON import/export, duplicate detection, copied links and pending rule drafts |
-| Incident companion | Workspace-approved lessons matched to new actions using scope and technical evidence, with shared Useful/Irrelevant feedback |
-| Notifications | Guardrail check notifications with database persistence, retries, deduplication and expiring delivery claims |
-| Screen context | Local capture performs OCR/redaction and sends text; uploaded images are processed on the API host before model use |
+Engineering teams repeat the same production incidents because postmortems sit in wikis, Slack threads, and tribal memory. When an engineer prepares a risky Kubernetes rollout or investigates an outage, relevant past evidence is hard to find—and unverified AI guesses risk leaking cross-environment data or giving bad advice with fake confidence numbers.
 
-The header has **four destinations: Deploy check, Incidents, Rules and Experiences**. Deploy check opens by default; a copied experience link opens its lesson directly.
+## What DejaVu Ops Does
 
-## Documentation
+DejaVu Ops is a **standalone, credential-free Python toolkit + CLI (`dejavu-ops`)** and an **optional FastAPI + React incident workspace**. It separates two things that are often dangerously blurred:
 
-| Guide | Purpose |
-| --- | --- |
-| [JUDGING.md](JUDGING.md) | Pitch, reproducible demo, code evidence and judging limits |
-| [Architecture](docs/ARCHITECTURE.md) | Runtime boundaries, storage, matching and real-time behavior |
-| [Deploy guardrail](docs/GUARDRAIL.md) | Capacity model, rule format, CLI, CI and adoption workflow |
-| [Integration and verification](docs/INTEGRATION_FIXES.md) | Library/companion setup, API contracts, tests and troubleshooting |
+1. **Advisory incident memory:** Strictly scoped `(service, environment)` incident retrieval with explicit provenance, verified facts separated from model hypotheses, bounded and reversible human feedback, and abstention when evidence is weak.
+2. **Deterministic deployment guardrails:** Schema-validated, human-reviewed rules (`k8s-deployment-db-pool`, `k8s-deployment-resources`, `config-threshold`, `custom-policy`) that evaluate YAML/JSON manifests before merge and always emit `auto_deploy: false`.
 
-With the API running, [Swagger](http://localhost:8000/docs), [ReDoc](http://localhost:8000/redoc) and [OpenAPI JSON](http://localhost:8000/openapi.json) describe the routes. `/health` reports liveness and whether selected settings are present; it does **not** validate credentials, migrations or provider access.
+It does **not** perform model training, autonomous incident remediation, or automatic infrastructure modification.
 
-## Quick start
+---
 
-Use Python 3.11+ and Node.js 20 locally. CI uses Python 3.12 and Node.js 20. The full incident API requires Supabase and a usable Gemini configuration. Slack and local capture are optional integrations.
+## Architecture
 
-```bash
-git clone https://github.com/TheLoneSynapse-duo/test-final-phase.git
-cd test-final-phase
+```mermaid
+flowchart LR
+    subgraph Entry["Entry Points"]
+        SDK["Python SDK<br/>dejavu_ops.DejaVuClient"]
+        CLI["CLI<br/>dejavu-guardrail"]
+        API["FastAPI Server<br/>(source checkout)"]
+        UI["React Dashboard<br/>(dark zinc UI)"]
+    end
+
+    subgraph Toolkit["dejavu_ops Facade"]
+        EXT["ExtensionRegistry<br/>(reviewed=True, scope & redaction guards)"]
+        GR["GuardrailRegistry<br/>(4 rule classes, draft → NEEDS_REVIEW)"]
+        MEMSTORE["LocalJsonMemoryStore<br/>(atomic + fcntl.flock)"]
+    end
+
+    subgraph Core["Shared Core (backend/app)"]
+        SCHEMA["IncidentMemoryRecord<br/>(facts vs hypotheses)"]
+        RET["AdaptiveRetriever + FeedbackLedger<br/>(strict scope, bounded, reversible)"]
+        PREV["prevention.py<br/>(evidence gate → draft rule)"]
+        DBPOOL["guardrails/evaluator.py<br/>(rollout surge DB pool math)"]
+    end
+
+    SDK & CLI --> Toolkit
+    API --> Core
+    UI --> API
+    Toolkit --> Core
+    EXT -. wraps .-> RET
+    GR -. wraps .-> DBPOOL
 ```
 
-### Configure the backend
+See [FRAMEWORK_ARCHITECTURE.md](FRAMEWORK_ARCHITECTURE.md) and [ARCHITECTURE.md](ARCHITECTURE.md) for full runtime boundaries.
 
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-python -m pip install -r requirements/base.txt pyyaml
-cp .env.example .env
-# Fill backend/.env with your configuration; never commit it.
-```
+---
 
-Set `SUPABASE_URL`, `SUPABASE_KEY` and `GEMINI_API_KEY`. Set `SUPABASE_SERVICE_KEY` for backend-only advisor tables and durable server operations. To approve/revoke lessons, configure a separate random `EXPERIENCE_REVIEW_SECRET`; enter it in the lesson review form, never in frontend environment variables.
-
-### Apply the database migrations
-
-Run each complete SQL file in the Supabase SQL editor **in order**. Existing installations must apply their missing migrations.
-
-| Order | File | Purpose |
-| --- | --- | --- |
-| 001 | [001_initial_schema.sql](backend/migrations/001_initial_schema.sql) | Incident/event memory and vector search |
-| 002 | [002_predictions_table.sql](backend/migrations/002_predictions_table.sql) | Predictions |
-| 003 | [003_co_responder.sql](backend/migrations/003_co_responder.sql) | Co-responder support |
-| 004 | [004_postmortem_retrospective.sql](backend/migrations/004_postmortem_retrospective.sql) | Post-mortem lifecycle |
-| 005 | [005_notifications.sql](backend/migrations/005_notifications.sql) | Notification preferences, events and deliveries |
-| 006 | [006_experiences.sql](backend/migrations/006_experiences.sql) | Experience Library |
-| 007 | [007_experience_practice.sql](backend/migrations/007_experience_practice.sql) | Practice metadata compatibility |
-| 008 | [008_notification_claims.sql](backend/migrations/008_notification_claims.sql) | Expiring delivery claims |
-| 009 | [009_experience_advisor.sql](backend/migrations/009_experience_advisor.sql) | Approvals, incident scope and saved advice |
-
-Migration 009 denies anon/authenticated database roles access to its tables; use the service role key **on the backend only**. The data API does not create missing tables.
-
-### Start the API and frontend
-
-From `backend/`, with the virtual environment active:
-
-```bash
-python -m uvicorn app.main:app --reload --port 8000
-```
-
-In a second terminal, from the repository root:
-
-```bash
-npm ci --prefix frontend
-npm run dev --prefix frontend
-```
-
-Open [http://localhost:3000](http://localhost:3000). Vite proxies `/api` and `/ws` to port 8000.
-
-## Try the deployment guardrail
+## Incident Intelligence Workflow
 
 ```text
-planned pods = replicas + rollout surge
-surge        = integer maxSurge, or ceil(replicas × percentage); default 25%
-demand       = planned pods × selected container's DB_POOL_SIZE
-PASS         = demand <= verified allocation reserved for this service
+1. Ingest     Validate incident record (service, environment, symptoms, evidence)
+2. Isolate    Enforce hard (service, environment) boundary before ranking
+3. Retrieve   Combine IDF keywords, error signatures, outcomes, recency, feedback
+4. Abstain    Return empty result rather than guessing when evidence is insufficient
+5. Advise     Separate verified root cause from model hypotheses; human approval required
+6. Prevent    Draft guardrail rule only from verified evidence → review → CI check
+7. Feedback   Record Useful/Irrelevant votes with duplicate caps & admin-only reversal
 ```
 
-`Recreate` has no surge. The model assumes one pool per pod and does not establish a universal rollout upper bound. Old-revision connection overlap, multiple worker pools, other containers, overflow and external poolers need separate capacity analysis.
+---
 
-From the repository root, with PyYAML installed:
+## Verified Capabilities
 
-```bash
-python tools/dejavu_guardrail.py check --rules .dejavu/rules \
-  --rule checkout-db-pool-budget --head .
-# Checked-in deployment: 17 × 9 = 153 <= 160; exit 0.
-
-python tools/dejavu_guardrail.py demo --rules .dejavu/rules
-# Demonstrates unsafe 17 × 15 = 255 > 160 and corrected 17 × 9 = 153 <= 160.
-```
-
-The bundled target is `prod/checkout-api`, with 160 reserved connections and rule versions v1/v2; v2 is the latest checked-in version. This is labelled demonstration evidence, not a real customer incident.
-
-CI checks exactly the adopted rule's `manifests`, using the **base branch's checker and rules**. Missing or ambiguous inputs require review and fail the CLI check. An API-adopted rule becomes CI authority only after its file is committed and merged into that base branch. See [the guardrail guide](docs/GUARDRAIL.md).
-
-## Turn a lesson into live incident advice
-
-1. Open **Experiences**, read the lesson and inspect its source/evidence. Imported and bundled demo lessons start unapproved for live matching.
-2. In **Use in live incidents**, enter a reviewer label and service/environment, then approve with the workspace key. Approval requires attribution, evidence, a resolution and lessons. It is separate from the card's source-verification badge.
-3. Open an active incident. Save the same scope and optional technology tags in **Incident companion**, with **Check new actions** enabled.
-4. Submit a related action. Matching uses recent observations plus the new action, requires technical word overlap and excludes disjoint explicit technology tags. Compatible embeddings add a semantic threshold; unavailable/incompatible embeddings use labelled keyword fallback.
-5. Inspect the recorded action, evidence, resolution and prevention checks. **Useful / Irrelevant** stores shared team feedback; **Open lesson** opens the source. Advice reloads after reconnect, and repeats for the same incident/content/scope are suppressed.
-
-Edits to relevant content invalidate approval; revocation stops future matching. Resolved incidents receive no new advice. Old advice is marked inactive when its review or scope changes. An advisory match does not prove an action is unsafe and never automatically blocks a merge.
-
-With no Supabase URL, the library/advisor can use temporary process memory in isolated local use; the full incident API still needs Supabase. Configured storage failures return 503 rather than silently claiming an in-memory save succeeded. Exercise runs are process-local; saved learning records retain practice metadata through the library.
-
-## Notifications without watching the dashboard
-
-| Path | Setup | Delivery behavior |
+| Area | Status | Notes |
 | --- | --- | --- |
-| Guardrail CI notifications | Backend `NOTIFICATION_SECRET`, valid `SLACK_BOT_TOKEN`, enabled matching preferences; Actions repository variable `APP_URL` and secret `NOTIFICATION_SECRET` | Saved events/deliveries, retries and 60-second claims; at-least-once behavior during send/save failures |
-| Incident companion summaries | Valid backend `SLACK_BOT_TOKEN` and `SLACK_INCIDENT_CHANNEL` | Best-effort summary after saving advice; this path has no durable retry queue |
+| Offline Python SDK (`dejavu_ops` 1.0.0a1) | SDK-only wheel | File-backed evidence, advisory retrieval, feedback, and guardrail evaluation |
+| CLI (`dejavu-guardrail`) | Installed SDK plus repository tools | The installed `eval` command needs a trusted checkout; `check`, `demo`, and `notify` are repository tools |
+| Local React + FastAPI | Single trusted workspace | Offline creation/listing and structured evidence; Supabase-backed timeline integrations are optional |
+| Benchmarks | Synthetic fixtures | Scoped retrieval and abstention; feedback produced **no aggregate improvement** in v2 |
+| External services / production | Unverified; not supported for public deployment | See [Security](SECURITY.md) and [release readiness](RELEASE_READINESS.md) |
 
-Actions `APP_URL` is the backend origin; its secret must match the backend. Notification-reporting failures do not change the capacity verdict. Preferences support service/environment/event filters and a test destination; testing sends a real message when configured.
+---
 
-## Privacy boundaries
+## Installation
 
-| Input/path | Actual boundary |
-| --- | --- |
-| Local screen capture | OCR/redaction runs on the engineer's machine. Only sanitized text is posted; pixels remain local. |
-| Browser/API image upload | Image bytes reach the API host. OCR/redaction runs there; the model receives text, not pixels. |
-| Screen processing failure | Capture is rejected; there is no model retry with the raw image. |
-| Slack/manual text | Can be sent to the model and stored in incident memory; this path has no universal pre-ingestion redaction guarantee. |
-| Advisor retrieval | Sanitizes its lesson snapshots and incident text before embedding; it does not retroactively sanitize the original incident pipeline. |
-| Library export | Recursively redacts text, including nested practice/attribution fields, with a regex fallback. |
-
-Credential patterns and optional Presidio reduce disclosure risk; the regex fallback has more limited personal-data coverage. Detection can miss secrets or PII. Test with synthetic data before sensitive use. Event text is sent as query parameters by the capture/manual API paths, so protect API/proxy logs as well as the database.
-
-`LOBSTER_TRAP_BASE_URL` optionally routes text completions to `<base>/chat/completions`, including declared intent metadata. Embeddings still call Google directly. Proxy configuration is not proof of policy coverage. The ingestion pipeline does not send images to a vision model.
-
-## Configuration
-
-[backend/app/config.py](backend/app/config.py) defines settings. Start the API from `backend/` to load `backend/.env`.
-
-| Variable | Purpose |
-| --- | --- |
-| `SUPABASE_URL`, `SUPABASE_KEY` | Incident database connection |
-| `SUPABASE_SERVICE_KEY` | Backend-only access, including protected advisor tables |
-| `GEMINI_API_KEY` | Generation and embeddings |
-| `GEMINI_MODEL` | Default `gemini-3.5-flash-lite`; explicit values override it |
-| `GEMINI_EMBEDDING_MODEL` | Default `gemini-embedding-001`, requests 768 dimensions; legacy incident SQL uses 1536 (see architecture) |
-| `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_ID` | Hindsight agent memory (`aretain` / `arecall` / `areflect`) for incident events, approved lessons, and feedback; falls back locally when unset |
-| `GEMINI_VISION_MODEL` | Legacy field; screen ingestion remains text-only |
-| `LOBSTER_TRAP_BASE_URL` | Optional text-completion proxy base URL |
-| `EXPERIENCE_REVIEW_SECRET` | Workspace key for lesson approval/revocation |
-| `SLACK_BOT_TOKEN`, `SLACK_APP_TOKEN`, `SLACK_SIGNING_SECRET` | Slack credentials |
-| `SLACK_INCIDENT_CHANNEL` | Incident/lesson channel; incoming listener compares the Slack channel ID |
-| `SLACK_NOTIFIER_CHANNEL` | Default guardrail notification destination |
-| `NOTIFICATION_SECRET` | Shared secret checked by notification ingest |
-| `NOTIFICATION_MAX_RETRIES`, `NOTIFICATION_RETRY_BASE_SECONDS` | Guardrail delivery retry settings |
-| `WARNING_SIMILARITY_THRESHOLD` | Historical warning threshold, separate from companion matching |
-| `CORS_ORIGINS` | JSON array of allowed frontend origins |
-| `HOST`, `PORT`, `SCREEN_CAPTURE_INTERVAL` | API/capture connection and interval settings |
-
-The rule loader reads `DEJAVU_RULE_DIR`/`DEJAVU_DRAFT_DIR`; GitHub status reads `GITHUB_TOKEN`/`GH_TOKEN`. Deployed frontends use public `VITE_API_BASE_URL` for the backend origin. Never put service/review secrets in `VITE_` variables.
-
-Generation/embedding SDK calls use verified HTTPS REST transport, bounded requests and background threads. The advisor waits five seconds for its embedding before keyword fallback; an underlying SDK call can continue up to its 30-second limit. The legacy `google-generativeai` dependency still emits a deprecation warning.
-
-## Optional agents and deployment
-
-Install Tesseract on the capture machine. From `backend/`, with its environment active:
+**SDK only (POSIX, Python 3.11+):**
 
 ```bash
-python -m pip install -r requirements/screen-capture.txt
-PYTHONPATH=. DEFAULT_INCIDENT_ID=YOUR_INCIDENT_UUID CAPTURE_MODE=interval \
-  python ../agents/screen-capture/capture.py
-# CAPTURE_MODE=keystroke selects the alternative local capture mode.
-
-PYTHONPATH=. DEFAULT_INCIDENT_ID=YOUR_INCIDENT_UUID \
-  python ../agents/slack-listener/listen.py
+python3 -m venv .venv
+source .venv/bin/activate
+pip install .
+dejavu-guardrail health
 ```
 
-Replace `YOUR_INCIDENT_UUID` with an incident created in the app. These examples use POSIX environment syntax. `PYTHONPATH=.` supplies backend imports, and the working directory supplies `.env`. The Slack sidecar has its own pipeline/process and does not share the API WebSocket hub; validate Socket Mode, attachment ingestion and frontend push behavior separately. FastAPI does not start it.
+This package does not install FastAPI, the dashboard, database migrations, or the demo. There is no `[server]` extra. For wheel evaluation from another directory, run `dejavu-guardrail eval --suite v2 --checkout /path/to/trusted/DejaVu-ops --output ./evaluation`. It copies the selected benchmark to scratch storage before executing it.
 
-[Compose](docker/docker-compose.yml) runs from `docker/` with `docker compose up --build`, using `backend/.env`, API port 8000 and UI port 3000. The current container build contexts do not package repository-root `.dejavu`, `deploy` and `tools` assets. Supply those assets and persistent rule storage for a complete hosted guardrail demo; the documented local demo uses the full checkout.
-
-For split deployment, configure frontend `VITE_API_BASE_URL`, backend `CORS_ORIGINS`, and the API host's `PORT`. [Railway configuration](backend/railway.toml) and the [backend Dockerfile](backend/Dockerfile) are included. These files do not prove a live deployment is ready.
-
-## Tests and verification
-
-From the repository root:
+**Full local application (from the repository root, Node.js 22.12+):**
 
 ```bash
-python -m pip install -r backend/requirements/test.txt uvicorn
-python -m pytest backend/tests -q
+pip install -r backend/requirements/base.txt
 npm ci --prefix frontend
-npm run build --prefix frontend
-(cd frontend && npx playwright install chromium && npm run test:e2e)
+uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --workers 1
+# In a second terminal:
+npm run dev --prefix frontend -- --host 127.0.0.1
 ```
 
-Browser tests launch a test API and Vite on ports 8000/3000. Keep them free: local Playwright may otherwise reuse existing servers. Linux may require `npx playwright install --with-deps chromium`.
+Start with fresh isolated state and distinct synthetic `API_ACCESS_TOKEN`, `ADMIN_API_TOKEN`, and `EXPERIENCE_REVIEW_SECRET` environment values. Leave Supabase and external provider settings empty. Use `http://localhost:3000`; apply the operator token in the UI. Create an incident, then submit and verify its structured evidence using the respective role credentials. The default scope is `local/local`; reviewed synthetic evidence remains synthetic. Offline timeline ingestion, reports, and live provider predictions are not promised. Screen capture/OCR is excluded from the default experimental install; do not install the local OCR development requirements until its dependency advisory is resolved. See [Security](SECURITY.md) for the scope and storage model.
 
-The local suite passes **298 offline backend tests** (including `backend/tests/test_hindsight_integration.py`) and the production frontend build, building on the [hosted CI baseline](https://github.com/TheLoneSynapse-duo/test-final-phase/actions/runs/47498096328). The checked-in deployment also passes the local capacity check at 153/160 connections. External provider/delivery boundaries are replaced in tests; this does not prove live Slack delivery, OCR accuracy, migrations or quotas in another environment. See [integration verification](docs/INTEGRATION_FIXES.md).
+---
 
-## Limits
+## 5-Minute Offline Quick Start
 
-- One executable capacity-rule class and one bundled UI target; CPU/memory/retry lessons remain advisory.
-- Capacity arithmetic depends on the printed assumptions; old-revision connection overlap, multiple worker pools and external poolers are not modelled.
-- Review uses a shared workspace key and attribution label, not authenticated reviewer identities. The wider prototype lacks tenant authentication and needs trusted access.
-- AI forecasts/retrieval require human review. No measured prediction accuracy, prevented-outage count or guaranteed hackathon outcome is claimed.
-- Rule adoption writes local files. Persistent deployment storage and committing rules into CI authority remain operator responsibilities.
+Once dependencies are installed, the SDK quick start needs no provider keys, Supabase project, or network.
 
-## Team and license
+### 1. Run the deterministic deployment guardrail CLI
 
-**APEX SYNAPSE** · [MIT](LICENSE).
+```bash
+python3 tools/dejavu_guardrail.py check --rules .dejavu/rules \
+  --rule checkout-db-pool-budget --head .
+# Checked-in deployment: 17 x 9 = 153 <= 160 (exit 0)
+
+python3 tools/dejavu_guardrail.py demo --rules .dejavu/rules
+# Demonstrates unsafe 17 x 15 = 255 > 160 and corrected 17 x 9 = 153 <= 160
+```
+
+### 2. Check toolkit health & config presence (never prints secrets)
+
+```bash
+dejavu-guardrail health
+dejavu-guardrail config-check
+```
+
+### 3. Use the Python SDK offline
+
+```python
+from dejavu_ops import DejaVuClient
+
+client = DejaVuClient(state_dir=".dejavu/state")
+client.register_incident({
+    "incident_id": "inc-demo-01",
+    "title": "Checkout DB pool exhaustion during surge rollout",
+    "service": "checkout-api",
+    "environment": "prod",
+    "symptoms": ["HTTP 504", "connection pool exhausted"],
+    "error_signatures": ["http_504", "connection_pool_exhausted"],
+    "technology_tags": ["postgresql", "kubernetes"],
+    "verified_root_cause": "17 pods x DB_POOL_SIZE=15 exceeded 160 connections",
+    "remediation_actions": [
+        {"action": "Lower DB_POOL_SIZE to 9", "status": "succeeded", "verified": True}
+    ],
+    "evidence_references": [
+        {"ref_id": "ev-01", "kind": "yaml", "summary": "255 > 160", "verified": True}
+    ],
+    "verification_status": "synthetic",
+    "provenance": {"source_system": "quickstart", "is_synthetic": True},
+})
+
+result = client.retrieve({
+    "service": "checkout-api",
+    "environment": "prod",
+    "query_text": "HTTP 504 connection pool exhausted",
+    "error_signatures": ["http_504"],
+})
+print(client.export_json(result))
+```
+
+Explore all 7 runnable examples in [examples/](examples/) (`01_offline_memory.py` through `07_ci_integration.md`).
+
+### 4. Optional: start the API & React dashboard locally
+
+```bash
+# Terminal 1 (from repo root, with API_ACCESS_TOKEN set for auth)
+cd backend && python -m uvicorn app.main:app --reload --port 8000
+
+# Terminal 2 (from repo root)
+npm ci --prefix frontend && npm run dev --prefix frontend
+```
+
+Open `http://localhost:3000` and click **Sign in** in the top bar to paste your in-memory `API_ACCESS_TOKEN` (never stored in `localStorage` or bundled into JS).
+
+---
+
+## Offline Benchmark Results (Synthetic Data)
+
+> **Important:** All benchmark metrics below come from **versioned synthetic offline datasets**, not live customer incidents. They verify scoping, ranking, abstention, and feedback mechanics—they do **not** establish real-world incident accuracy.
+
+### Held-Out v2 Ablation (`evals/dataset_heldout_v2.json` — 22 records, 52 queries)
+
+| Mode | P@1 | P@3 | R@3 | MRR | Cross-Env Leaks | Cross-Svc Leaks | Abstention Acc. | Avg Latency |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `A_unscoped_keyword` | 0.750 | 0.385 | 0.779 | 0.779 | **23** | **55** | 0.333 (5/15) | 0.167 ms |
+| `B_scoped_keyword` | 0.923 | 0.881 | 0.933 | 0.933 | **0** | **0** | 0.933 (14/15) | 0.029 ms |
+| `C_scoped_adaptive_no_fb` | **0.981** | **0.897** | **1.000** | **0.990** | **0** | **0** | **1.000 (15/15)** | 0.307 ms |
+| `D_scoped_adaptive_with_fb`\* | **0.981** | **0.897** | **1.000** | **0.990** | **0** | **0** | **1.000 (15/15)** | 0.296 ms |
+
+\*Includes adversarial 5× vote-stuffing test; bounded duplicate-safe caps prevented ranking degradation.
+
+- **Known failure (`q06`, `similar_symptom_diff_cause`):** Ranked `v2-chk-pool-new` ahead of `v2-chk-seqscan` (`R@3=1.0`, `MRR=0.5`, `P@1=0.0`) because symptom tokens overlapped heavily without semantic/SQL plan evidence.
+- **v1 baseline comparison (`evals/results/eval_results.json`, 8 dev / 10 held-out queries):** Held-out `P@3` improved from `0.450` (unscoped keyword) to `0.950` (scoped adaptive), cross-env leaks dropped `5 → 0`, and controlled feedback rank-shift + revert restored the exact original order. Both v1 artifacts are preserved byte-for-byte.
+
+Reproduce offline:
+
+```bash
+python3 evals/run_eval.py
+python3 evals/run_eval_v2.py
+```
+
+---
+
+## Demo media
+
+Screenshots and pitch binaries are not part of the experimental publication candidate. Run the synthetic offline scenario locally instead.
+
+## Security Boundaries
+
+| Boundary | Actual Behavior |
+| --- | --- |
+| API & WebSocket auth | Fail-closed bearer / `X-Admin-Token` / `X-Experience-Review-Key` / `X-Notification-Secret`; only `GET /health` is public |
+| Extension loading | Explicit in-process Python objects with `reviewed=True` and regex name validation — zero auto-discovery or remote plugins |
+| Scope isolation | `_ScopeGuardedRetriever` pre-filters corpus and post-filters outputs on `(service, environment)` |
+| Guardrail safety | Draft/unreviewed rules always return `NEEDS_REVIEW`; all evaluators return `auto_deploy: false`; YAML uses safe `_StrictLoader` |
+| Redaction & egress | `_redact_mapping()` scrubs common credential patterns in `export_json()` and custom notifiers; local screen capture posts OCR text only |
+| Not guaranteed | Pattern-based redaction can miss custom secrets/PII; Slack/manual text is not universally sanitized pre-ingestion; approved `reviewed=True` Python extensions run with host process privileges |
+
+---
+
+## Release Status & Known Limitations
+
+- **Recommended designation:** **`v1.0.0-alpha.1` (experimental open-source toolkit / prototype workspace)** — Python candidate metadata is `1.0.0a1`. Publication is blocked; see [RELEASE_READINESS.md](RELEASE_READINESS.md).
+- **Owner gates:** Rotate previously exposed credentials and approve the publication scope and history procedure. Experimental local use does not require deploying any database migration.
+- **Offline-unverified checks:** Fresh PyPI install (`pip install dejavu-ops`), `pip-audit`/`npm audit`, `ruff`/`mypy`/`gitleaks`, hosted GitHub Actions CI run, Docker image build & `@sha256` digest pinning, live Gemini/Hindsight/Slack/Supabase integrations, and live Playwright/Chromium browser E2E.
+- **Scale & storage:** `LocalJsonMemoryStore` and `FeedbackLedger` use single-host JSON files with `RLock` + `fcntl.flock`; multi-node deployments require Postgres/Supabase.
+
+---
+
+## Documentation Index
+
+| Category | Guides |
+| --- | --- |
+| **Getting started** | [QUICKSTART.md](QUICKSTART.md) · [SDK_REFERENCE.md](SDK_REFERENCE.md) · [CLI_REFERENCE.md](CLI_REFERENCE.md) · [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
+| **Extending & contributing** | [EXTENSION_DEVELOPMENT.md](EXTENSION_DEVELOPMENT.md) · [EXTENSION_SECURITY.md](EXTENSION_SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [examples/](examples/) |
+| **Architecture & API** | [FRAMEWORK_ARCHITECTURE.md](FRAMEWORK_ARCHITECTURE.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [API_CONTRACTS.md](API_CONTRACTS.md) · [INCIDENT_MEMORY_ARCHITECTURE.md](INCIDENT_MEMORY_ARCHITECTURE.md) |
+| **Evaluation & AI** | [RETRIEVAL_METHODOLOGY.md](RETRIEVAL_METHODOLOGY.md) · [RETRIEVAL_BENCHMARK_REPORT.md](RETRIEVAL_BENCHMARK_REPORT.md) · [RETRIEVAL_EVALUATION_V2.md](RETRIEVAL_EVALUATION_V2.md) · [FEEDBACK_AND_RANKING.md](FEEDBACK_AND_RANKING.md) · [AI_PROVIDER_ARCHITECTURE.md](AI_PROVIDER_ARCHITECTURE.md) |
+| **Security & ops** | [SECURITY.md](SECURITY.md) · [CREDENTIAL_ROTATION_GUIDE.md](CREDENTIAL_ROTATION_GUIDE.md) · [GIT_HISTORY_CLEANUP_GUIDE.md](GIT_HISTORY_CLEANUP_GUIDE.md) · [DEPLOYMENT_SECURITY.md](DEPLOYMENT_SECURITY.md) · [REPRODUCIBILITY.md](REPRODUCIBILITY.md) |
+| **History & release** | [CHANGELOG.md](CHANGELOG.md) · [RELEASE_READINESS.md](RELEASE_READINESS.md) · [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md) · [CONSUMER_VERIFICATION.md](CONSUMER_VERIFICATION.md) |
+
+---
+
+## License & Attribution
+
+Originally created by **APEX SYNAPSE** for HackWithHyderabad 4.0 and subsequently hardened across Phases 0–5. Licensed under the [MIT License](LICENSE).

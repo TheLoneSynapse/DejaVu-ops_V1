@@ -171,7 +171,7 @@ function buildGraph(events, predictions, onSelect) {
         kindLabel: pred.outcome ? `Predicted · ${pred.outcome}` : 'Predicted failure',
         text: pred.predicted_failure,
         time: clock(pred.created_at),
-        meta: `${Math.round((pred.confidence || 0) * 100)}% · ${pred.time_to_failure_minutes ?? '?'} min out`,
+        meta: `${pred.is_synthetic ? 'synthetic' : 'advisory'} · ${pred.time_to_failure_minutes ?? '?'} min out`,
         halo: true,
         topTarget: true,
         leftTarget: false,
@@ -336,15 +336,15 @@ function DetailDrawer({ detail, onClose }) {
       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 custom-scrollbar">
         <div className="drawer-section">
           <div className="drawer-label">
-            <ShieldCheck size={11} /> Redacted context
+            <ShieldCheck size={11} /> Event context
           </div>
           <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>
             {detail.content}
           </p>
           <div className="flex items-center gap-3 mt-3 flex-wrap text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
             <span className="flex items-center gap-1"><User size={9} /> {detail.actor || 'unknown'}</span>
-            {detail.confidence !== null && detail.confidence !== undefined && (
-              <span>{Math.round(detail.confidence * 100)}% extraction confidence</span>
+            {detail.confidence !== null && detail.confidence !== undefined && detail.confidence < 1 && (
+              <span>partial extraction signal</span>
             )}
             {detail.timeToFailure !== null && detail.timeToFailure !== undefined && (
               <span className="flex items-center gap-1"><Clock size={9} /> ~{detail.timeToFailure} min to failure</span>

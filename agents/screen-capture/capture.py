@@ -15,7 +15,7 @@ from typing import Optional
 
 import httpx
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'backend'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'backend'))
 
 from app.services.screen_capture import ScreenCaptureAgent, KeystrokeTriggeredCapture
 from app.services.privacy_pipeline import PrivacyPipeline, RedactionError
@@ -59,9 +59,14 @@ async def resolve_incident_id(client: httpx.AsyncClient) -> Optional[str]:
         return _active_incident_id
 
     try:
+        headers = {}
+        token = (os.environ.get('API_ACCESS_TOKEN') or settings.API_ACCESS_TOKEN or '').strip()
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
         response = await client.get(
             incidents_url(),
             params={'status': 'active'},
+            headers=headers,
             timeout=10.0,
         )
         response.raise_for_status()
@@ -100,17 +105,22 @@ async def send_redacted_text(redacted_text: str):
         if not incident_id:
             return
 
-        params = {
+        payload = {
             'incident_id': incident_id,
             'content': redacted_text,
             'source': 'screen',
             'actor': 'screen-ocr',
         }
+        headers = {}
+        token = (os.environ.get('API_ACCESS_TOKEN') or settings.API_ACCESS_TOKEN or '').strip()
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
 
         try:
             response = await client.post(
                 text_event_url(),
-                params=params,
+                json=payload,
+                headers=headers,
                 timeout=60.0,
             )
         except Exception as e:

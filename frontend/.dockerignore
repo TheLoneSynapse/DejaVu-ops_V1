@@ -1,0 +1,9 @@
+# Frontend Docker build ignore list
+node_modules
+dist
+.vite
+.env
+.env.*
+test-results
+playwright-report
+*.log

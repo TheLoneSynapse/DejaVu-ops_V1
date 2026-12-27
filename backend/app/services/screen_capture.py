@@ -90,12 +90,17 @@ class KeystrokeTriggeredCapture:
 
         try:
             from pynput import keyboard
-            import threading
+            import time
+
+            loop = asyncio.get_running_loop()
+            last_capture = [0.0]
 
             def on_press(key):
                 try:
-                    if hasattr(key, "char") and key.char:
-                        asyncio.get_event_loop().call_soon_threadsafe(
+                    now = time.monotonic()
+                    if hasattr(key, "char") and key.char and (now - last_capture[0]) >= 2.0:
+                        last_capture[0] = now
+                        loop.call_soon_threadsafe(
                             lambda: asyncio.create_task(self._on_keystroke())
                         )
                 except Exception:

@@ -19,10 +19,19 @@ def _supabase_available() -> bool:
     return bool(settings.SUPABASE_URL)
 
 
+_CLIENT_CACHE: dict[tuple[str, str], object] = {}
+
+
 def _client():
+    key = settings.SUPABASE_SERVICE_KEY or settings.SUPABASE_KEY
+    cache_key = (settings.SUPABASE_URL, key)
+    if cache_key in _CLIENT_CACHE:
+        return _CLIENT_CACHE[cache_key]
     try:
         from supabase import create_client
-        return create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY or settings.SUPABASE_KEY)
+        client = create_client(settings.SUPABASE_URL, key)
+        _CLIENT_CACHE[cache_key] = client
+        return client
     except Exception as exc:
         raise NotificationStorageError("Could not connect to configured notification storage") from exc
 

@@ -138,25 +138,38 @@ class PostMortemEngine:
         self, incident_id: UUID, events: List[Event]
     ) -> List[Dict]:
         warnings = []
+        current_id = str(incident_id)
         for event in events:
             if event.type == EventType.ACTION and event.embedding:
                 similar = await self.memory.search_similar_events(
                     embedding=event.embedding,
+                    incident_id=incident_id,
                     event_type=EventType.ACTION,
                     threshold=0.85,
-                    limit=1,
+                    limit=5,
                 )
-                if similar:
+                prior = [
+                    match for match in (similar or [])
+                    if str(match.get("incident_id")) != current_id
+                ]
+                if prior:
+                    top = prior[0]
                     warnings.append(
                         {
+                            "action": event.content,
                             "action_content": event.content,
-                            "similarity_score": similar[0].get("similarity", 0),
+                            "incident_id": str(top.get("incident_id")),
+                            "event_id": str(top.get("event_id")) if top.get("event_id") else None,
+                            "similarity": float(top.get("similarity", 0.0)),
+                            "similarity_score": float(top.get("similarity", 0.0)),
                         }
                     )
         return warnings
 
     async def export_as_markdown(self, incident_id: UUID) -> str:
         incident = await self.memory.get_incident(incident_id)
+        if not incident:
+            raise ValueError(f"Incident {incident_id} not found")
         post_mortem = await self.memory.get_post_mortem(incident_id)
 
         if not post_mortem:

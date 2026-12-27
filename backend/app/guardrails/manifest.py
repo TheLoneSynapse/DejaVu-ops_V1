@@ -311,6 +311,7 @@ def parse_resources(
             continue
 
         name = str(metadata.get("name") or "")
+        metadata_name_line = _line_of(lines, re.compile(rf"^\s*name:\s*[\"']?{re.escape(name)}[\"']?\s*$")) if name else None
         namespace = metadata.get("namespace")
         namespace = str(namespace) if namespace else None
         if not name:
@@ -351,6 +352,7 @@ def parse_resources(
             max_surge_raw=max_surge_raw,
             max_surge_line=max_surge_line,
             containers=containers,
+            metadata_name_line=metadata_name_line,
         ))
 
     return deployments, hpas, issues

@@ -3,10 +3,59 @@ import axios from 'axios';
 // Production (Vercel + API on Railway): set VITE_API_BASE_URL to the backend origin, e.g. https://xxx.up.railway.app
 // Local dev: omit it and use Vite proxy → /api
 const apiOrigin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+// Runtime-only session token (in memory only; never hardcoded and never read from VITE_* env vars).
+let runtimeApiToken = '';
+const statusListeners = new Set();
+
+export function setApiToken(token) {
+  runtimeApiToken = typeof token === 'string' ? token.trim() : '';
+}
+
+export function getApiToken() {
+  return runtimeApiToken;
+}
+
+export function onApiStatusIssue(listener) {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
 const api = axios.create({
   baseURL: apiOrigin ? `${apiOrigin}/api` : '/api',
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
+
+api.interceptors.request.use((config) => {
+  if (runtimeApiToken) {
+    config.headers = config.headers || {};
+    if (!config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${runtimeApiToken}`;
+    }
+  }
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    if (status === 401 || status === 403 || status === 503) {
+      const detail = error?.response?.data?.detail || (
+        status === 401
+          ? 'Authentication required'
+          : status === 403
+            ? 'Access forbidden'
+            : 'Service unavailable'
+      );
+      statusListeners.forEach((cb) => {
+        try { cb({ status, detail }); } catch { /* ignore listener errors */ }
+      });
+    }
+    return Promise.reject(error);
+  },
+);
 
 export const incidentService = {
   create: async (data) => (await api.post('/incidents/', data)).data,
@@ -19,9 +68,9 @@ export const incidentService = {
 
 export const eventService = {
   createText: async (incidentId, content, source = 'slack', actor = null) => {
-    const params = new URLSearchParams({ incident_id: incidentId, content, source });
-    if (actor) params.append('actor', actor);
-    return (await api.post(`/events/text?${params.toString()}`)).data;
+    const payload = { incident_id: incidentId, content, source };
+    if (actor) payload.actor = actor;
+    return (await api.post('/events/text', payload)).data;
   },
   createImage: async (incidentId, imageFile, source = 'screen', actor = null) => {
     const formData = new FormData();
@@ -118,4 +167,17 @@ export const hindsightService = {
   retain: async (payload) => (await api.post('/hindsight/retain', payload)).data,
   recall: async (payload) => (await api.post('/hindsight/recall', payload)).data,
   reflect: async (payload) => (await api.post('/hindsight/reflect', payload)).data,
+};
+
+export const intelligenceService = {
+  submit: async (record, token) => (await api.post('/intelligence/memory', record, {
+    headers: { 'X-Admin-Token': token },
+  })).data,
+  verify: async (id, review, token) => (await api.post(
+    `/intelligence/memory/${encodeURIComponent(id)}/verify`, review,
+    { headers: { 'X-Experience-Review-Key': token } },
+  )).data,
+  retrieve: async (query) => (await api.post('/intelligence/retrieve', query)).data,
+  feedback: async (vote) => (await api.post('/intelligence/feedback', vote)).data,
+  propose: async (data) => (await api.post('/intelligence/propose-guardrail', data)).data,
 };

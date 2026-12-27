@@ -1,17 +1,38 @@
+# Environment & secrets (never commit real credentials)
 .env
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
 frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Virtual environments
 .venv/
 backend/.venv/
 venv/
 backend/venv/
-node_modules/
-frontend/node_modules/
-dist/
-frontend/dist/
 
-# Python
+# Node / frontend dependencies & builds
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+build/
+.vite/
+frontend/.vite/
+frontend/test-results/
+frontend/playwright-report/
+
+# Python caches & coverage
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 .Python
@@ -19,11 +40,18 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-frontend/test-results/
-frontend/playwright-report/
+.coverage
+htmlcov/
+
+# Local scratch & logs
+tmp/
+.dejavu/state/
+*.log
+*.tmp
 
 # OS / editor
 .DS_Store
+Thumbs.db
 *.swp
 *.swo
 .idea/

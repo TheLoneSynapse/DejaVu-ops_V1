@@ -1,9 +1,15 @@
+import { getApiToken } from './api';
+
 function wsBaseUrl() {
   const origin = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
   if (origin) {
-    const u = new URL(origin);
-    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${u.origin}/ws`;
+    try {
+      const u = new URL(origin);
+      u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${u.origin}/ws`;
+    } catch {
+      // Fall back to current origin if configured URL is malformed.
+    }
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${window.location.host}/ws`;
@@ -12,7 +18,7 @@ function wsBaseUrl() {
 class WebSocketService {
   constructor() {
     this.ws = null;
-    this.clientId = `client_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    this.clientId = `client_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     this.listeners = new Map();
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
@@ -29,7 +35,10 @@ class WebSocketService {
           this.ws = null;
         }
 
-        this.ws = new WebSocket(`${wsBaseUrl()}/${this.clientId}`);
+        const token = getApiToken();
+        if (!token) { resolve(); return; }
+        const protocols = ['dejavu.v1', `bearer.${token}`];
+        this.ws = new WebSocket(`${wsBaseUrl()}/${this.clientId}`, protocols);
 
         this.ws.onopen = () => {
           console.log('WebSocket connected');
@@ -80,10 +89,11 @@ class WebSocketService {
   _attemptReconnect() {
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
+      const delay = Math.min(this.reconnectDelay * (2 ** (this.reconnectAttempts - 1)), 15000);
       console.log(`Attempting to reconnect (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
       setTimeout(() => {
         this.connect().catch(() => {});
-      }, this.reconnectDelay * this.reconnectAttempts);
+      }, delay);
     }
   }
 

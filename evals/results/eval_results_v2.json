@@ -1,0 +1,88 @@
+{
+  "dataset_id": "dejavu-ops-eval-heldout-v2",
+  "version": 2,
+  "corpus_size": 22,
+  "query_count": 52,
+  "offline_only": true,
+  "generated_at": "2026-12-27T00:00:00+00:00",
+  "modes": {
+    "A_unscoped_keyword": {
+      "mode": "A_unscoped_keyword",
+      "query_count": 52,
+      "precision_at_1": 0.75,
+      "precision_at_3": 0.3846,
+      "recall_at_3": 0.7788,
+      "mrr": 0.7788,
+      "cross_env_leakage_count": 23,
+      "cross_service_leakage_count": 55,
+      "abstention_correct": 5,
+      "abstention_total": 15,
+      "abstention_accuracy": 0.3333,
+      "avg_latency_ms": 0.167,
+      "p95_latency_ms": 0.379
+    },
+    "B_scoped_keyword": {
+      "mode": "B_scoped_keyword",
+      "query_count": 52,
+      "precision_at_1": 0.9231,
+      "precision_at_3": 0.8814,
+      "recall_at_3": 0.9327,
+      "mrr": 0.9327,
+      "cross_env_leakage_count": 0,
+      "cross_service_leakage_count": 0,
+      "abstention_correct": 14,
+      "abstention_total": 15,
+      "abstention_accuracy": 0.9333,
+      "avg_latency_ms": 0.029,
+      "p95_latency_ms": 0.057
+    },
+    "C_scoped_adaptive_no_fb": {
+      "mode": "C_scoped_adaptive_no_fb",
+      "query_count": 52,
+      "precision_at_1": 0.9808,
+      "precision_at_3": 0.8974,
+      "recall_at_3": 1.0,
+      "mrr": 0.9904,
+      "cross_env_leakage_count": 0,
+      "cross_service_leakage_count": 0,
+      "abstention_correct": 15,
+      "abstention_total": 15,
+      "abstention_accuracy": 1.0,
+      "avg_latency_ms": 0.307,
+      "p95_latency_ms": 0.946
+    },
+    "D_scoped_adaptive_with_fb": {
+      "mode": "D_scoped_adaptive_with_fb",
+      "query_count": 52,
+      "precision_at_1": 0.9808,
+      "precision_at_3": 0.8974,
+      "recall_at_3": 1.0,
+      "mrr": 0.9904,
+      "cross_env_leakage_count": 0,
+      "cross_service_leakage_count": 0,
+      "abstention_correct": 15,
+      "abstention_total": 15,
+      "abstention_accuracy": 1.0,
+      "avg_latency_ms": 0.296,
+      "p95_latency_ms": 0.817
+    }
+  },
+  "mode_d_failures": [
+    {
+      "mode": "D_scoped_adaptive_with_fb",
+      "query_id": "q06",
+      "category": "similar_symptom_diff_cause",
+      "service": "checkout-api",
+      "environment": "prod",
+      "expect_abstention": false,
+      "abstained": false,
+      "expected_ids": "v2-chk-seqscan",
+      "retrieved_ids": "v2-chk-pool-new|v2-chk-seqscan|v2-chk-pool-dup",
+      "precision_at_1": 0.0,
+      "precision_at_3": 0.3333,
+      "recall_at_3": 1.0,
+      "reciprocal_rank": 0.5,
+      "latency_ms": 0.602
+    }
+  ]
+}

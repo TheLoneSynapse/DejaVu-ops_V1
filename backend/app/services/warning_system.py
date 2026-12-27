@@ -1,7 +1,6 @@
 from typing import Optional, List, Dict, Set
 from uuid import UUID
 import logging
-from difflib import SequenceMatcher
 
 from ..config import settings
 from ..models.event import Event, EventType, EventSource
@@ -34,6 +33,7 @@ class WarningSystem:
 
         similar_actions = await self.memory.search_similar_events(
             embedding=new_event.embedding,
+            incident_id=new_event.incident_id,
             event_type=EventType.ACTION,
             threshold=settings.WARNING_SIMILARITY_THRESHOLD,
             limit=5,
@@ -46,9 +46,6 @@ class WarningSystem:
             for match in (similar_actions or [])
             if str(match.get("incident_id")) != str(new_event.incident_id)
         ]
-
-        if not similar_actions:
-            similar_actions = await self._text_fallback_similar_actions(new_event)
 
         for match in similar_actions:
             match_incident_id = UUID(match["incident_id"])
@@ -121,36 +118,6 @@ class WarningSystem:
                 return warning_result
 
         return None
-
-    async def _text_fallback_similar_actions(self, new_event: Event) -> List[Dict]:
-        result = (
-            self.memory.client.table("events")
-            .select("id,incident_id,content,type,timestamp")
-            .eq("type", EventType.ACTION.value)
-            .neq("incident_id", str(new_event.incident_id))
-            .order("timestamp", desc=True)
-            .limit(120)
-            .execute()
-        )
-        rows = result.data or []
-        if not rows:
-            return []
-
-        matches = []
-        for row in rows:
-            similarity = self._text_similarity(new_event.content, row.get("content", ""))
-            if similarity < 0.55:
-                continue
-            matches.append(
-                {
-                    "event_id": row["id"],
-                    "incident_id": row["incident_id"],
-                    "similarity": similarity,
-                }
-            )
-
-        matches.sort(key=lambda x: x["similarity"], reverse=True)
-        return matches[:5]
 
     async def _trigger_co_responder(
         self, incident_id: UUID, current_events: List[Event]
@@ -276,24 +243,6 @@ class WarningSystem:
         # Positive resolution evidence ("error rate returned to zero") is never
         # treated as a negative outcome, even though it mentions "error".
         return is_negative_outcome(outcome)
-
-    def _text_similarity(self, a: str, b: str) -> float:
-        a_lower = (a or "").lower().strip()
-        b_lower = (b or "").lower().strip()
-        if not a_lower or not b_lower:
-            return 0.0
-
-        seq_ratio = SequenceMatcher(None, a_lower, b_lower).ratio()
-
-        a_words = set(a_lower.split())
-        b_words = set(b_lower.split())
-        if not a_words or not b_words:
-            return seq_ratio
-
-        overlap = len(a_words & b_words) / len(a_words | b_words)
-        # A long shared command span (e.g. the same kubectl call with different
-        # surrounding words) is on its own strong evidence for a match.
-        return max(seq_ratio, (0.5 * seq_ratio) + (0.5 * overlap))
 
     def reset_incident_state(self, incident_id: UUID) -> None:
         incident_id_str = str(incident_id)

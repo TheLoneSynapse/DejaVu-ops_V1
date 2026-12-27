@@ -16,6 +16,9 @@ class ConnectionManager:
 
     async def connect(self, websocket: WebSocket, client_id: str):
         await websocket.accept()
+        self.register_accepted(websocket, client_id)
+
+    def register_accepted(self, websocket: WebSocket, client_id: str):
         if client_id not in self._connections:
             self._connections[client_id] = set()
         self._connections[client_id].add(websocket)

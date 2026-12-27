@@ -1,0 +1,1866 @@
+{
+  "dataset_id": "dejavu-ops-eval-heldout-v2",
+  "version": 2,
+  "split": "held_out",
+  "is_synthetic": true,
+  "note": "Independent 52-query held-out evaluation suite comparing A/B/C/D retrieval ablations.",
+  "corpus": [
+    {
+      "incident_id": "v2-chk-pool-new",
+      "title": "Checkout rollout DB pool exhaustion (recent)",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 504",
+        "connection pool exhausted",
+        "rollout surge"
+      ],
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "max_surge",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "verified_root_cause": "17 surge pods x pool 15 > 160 reserved",
+      "remediation_actions": [
+        {
+          "action": "Lower DB_POOL_SIZE to 9",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-pool-new",
+          "kind": "log",
+          "summary": "Checkout rollout DB pool exhaustion (recent)",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-10T10:00:00Z",
+      "resolved_at": "2026-12-10T10:30:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-pool-old",
+      "title": "Checkout rollout DB pool exhaustion (outdated 2025)",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 504",
+        "connection pool exhausted",
+        "rollout surge"
+      ],
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "max_surge",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "verified_root_cause": "Legacy pool cap before PgBouncer migration",
+      "remediation_actions": [
+        {
+          "action": "Scale pool to 12",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-pool-old",
+          "kind": "log",
+          "summary": "Checkout rollout DB pool exhaustion (outdated 2025)",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2025-02-01T10:00:00Z",
+      "resolved_at": "2025-02-01T10:40:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-pool-dup",
+      "title": "Checkout rollout DB pool exhaustion (duplicate ticket)",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 504",
+        "connection pool exhausted",
+        "rollout surge"
+      ],
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "max_surge",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "verified_root_cause": "Duplicate entry of 2026-12-10 saturation",
+      "remediation_actions": [
+        {
+          "action": "Lower DB_POOL_SIZE to 9",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-pool-dup",
+          "kind": "log",
+          "summary": "Checkout rollout DB pool exhaustion (duplicate ticket)",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-10T10:05:00Z",
+      "resolved_at": "2026-12-10T10:35:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-pool-conflict",
+      "title": "Checkout blind restart failed during pool exhaustion",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 504",
+        "connection pool exhausted",
+        "DB pressure"
+      ],
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "verified_root_cause": null,
+      "remediation_actions": [
+        {
+          "action": "kubectl rollout restart without pool fix",
+          "status": "failed",
+          "outcome_summary": "No improvement / worsened",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": null,
+      "evidence_references": [],
+      "occurred_at": "2026-12-11T09:00:00Z",
+      "resolved_at": null,
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "hypothesis"
+    },
+    {
+      "incident_id": "v2-chk-seqscan",
+      "title": "Checkout HTTP 504 from missing composite index",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 504",
+        "slow sequential scan on orders"
+      ],
+      "error_signatures": [
+        "http_504"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "verified_root_cause": "Missing index on orders(customer_id, created_at)",
+      "remediation_actions": [
+        {
+          "action": "Create index concurrently",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-seqscan",
+          "kind": "log",
+          "summary": "Checkout HTTP 504 from missing composite index",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-15T08:00:00Z",
+      "resolved_at": "2026-11-15T08:40:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-oom",
+      "title": "Checkout OOMKilled Exit Code 137",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "OOMKilled",
+        "Exit Code 137",
+        "memory limit"
+      ],
+      "error_signatures": [
+        "oom_killed",
+        "exit_code_137",
+        "memory_limit"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "redis"
+      ],
+      "verified_root_cause": "Unbounded cache hit 512Mi limit",
+      "remediation_actions": [
+        {
+          "action": "Bound LRU cache and raise memory limit",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-oom",
+          "kind": "log",
+          "summary": "Checkout OOMKilled Exit Code 137",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-20T12:00:00Z",
+      "resolved_at": "2026-11-20T12:30:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-tls",
+      "title": "Checkout TLS certificate expired",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "TLS handshake failure",
+        "certificate expired"
+      ],
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired"
+      ],
+      "technology_tags": [
+        "nginx",
+        "kubernetes"
+      ],
+      "verified_root_cause": "cert-manager DNS01 blocked",
+      "remediation_actions": [
+        {
+          "action": "Renew cert manually",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-tls",
+          "kind": "log",
+          "summary": "Checkout TLS certificate expired",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-10-02T05:00:00Z",
+      "resolved_at": "2026-10-02T05:20:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-retry",
+      "title": "Checkout webhook retry storm pool timeout",
+      "service": "checkout-api",
+      "environment": "prod",
+      "symptoms": [
+        "retry storm",
+        "pool timeout",
+        "too many connections"
+      ],
+      "error_signatures": [
+        "retry_storm",
+        "pool_timeout",
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "http"
+      ],
+      "verified_root_cause": "Immediate retry loop amplified traffic 10x",
+      "remediation_actions": [
+        {
+          "action": "Add exponential backoff with jitter",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-retry",
+          "kind": "log",
+          "summary": "Checkout webhook retry storm pool timeout",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-25T16:00:00Z",
+      "resolved_at": "2026-11-25T16:40:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-stg-pool",
+      "title": "Checkout staging pool exhaustion",
+      "service": "checkout-api",
+      "environment": "staging",
+      "symptoms": [
+        "connection pool exhausted",
+        "DB_POOL_SIZE exceeded"
+      ],
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "verified_root_cause": "Staging load test saturated 40 conns",
+      "remediation_actions": [
+        {
+          "action": "Cap staging pool at 4",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-stg-pool",
+          "kind": "log",
+          "summary": "Checkout staging pool exhaustion",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-01T10:00:00Z",
+      "resolved_at": "2026-12-01T10:20:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-chk-stg-dns",
+      "title": "Checkout staging CoreDNS timeout",
+      "service": "checkout-api",
+      "environment": "staging",
+      "symptoms": [
+        "DNS timeout",
+        "HTTP 503"
+      ],
+      "error_signatures": [
+        "dns_timeout",
+        "http_503"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "coredns"
+      ],
+      "verified_root_cause": "CoreDNS replica scaled to zero in staging",
+      "remediation_actions": [
+        {
+          "action": "Restore CoreDNS replicas",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-chk-stg-dns",
+          "kind": "log",
+          "summary": "Checkout staging CoreDNS timeout",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-12T10:00:00Z",
+      "resolved_at": "2026-11-12T10:15:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-ord-deadlock",
+      "title": "Orders PostgreSQL deadlock SQLSTATE 40P01",
+      "service": "orders-api",
+      "environment": "prod",
+      "symptoms": [
+        "deadlock",
+        "SQLSTATE 40P01",
+        "lock waits"
+      ],
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "verified_root_cause": "Inconsistent row lock ordering",
+      "remediation_actions": [
+        {
+          "action": "Sort product IDs before FOR UPDATE",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-ord-deadlock",
+          "kind": "log",
+          "summary": "Orders PostgreSQL deadlock SQLSTATE 40P01",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-01T10:00:00Z",
+      "resolved_at": "2026-11-01T10:50:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-ord-deadlock-bad",
+      "title": "Orders blind pod restart during deadlock",
+      "service": "orders-api",
+      "environment": "prod",
+      "symptoms": [
+        "deadlock",
+        "SQLSTATE 40P01"
+      ],
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "verified_root_cause": null,
+      "remediation_actions": [
+        {
+          "action": "Restart orders-api pods",
+          "status": "failed",
+          "outcome_summary": "No improvement / worsened",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": null,
+      "evidence_references": [],
+      "occurred_at": "2026-11-02T10:00:00Z",
+      "resolved_at": null,
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "hypothesis"
+    },
+    {
+      "incident_id": "v2-ord-schema",
+      "title": "Orders schema mismatch after deploy",
+      "service": "orders-api",
+      "environment": "prod",
+      "symptoms": [
+        "schema mismatch",
+        "HTTP 500 column missing"
+      ],
+      "error_signatures": [
+        "schema_mismatch",
+        "http_500"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "verified_root_cause": "Binary deployed ahead of migration",
+      "remediation_actions": [
+        {
+          "action": "Rollback binary, run additive migration",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-ord-schema",
+          "kind": "log",
+          "summary": "Orders schema mismatch after deploy",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-05T10:00:00Z",
+      "resolved_at": "2026-12-05T10:20:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-ord-ambig-500",
+      "title": "Orders generic HTTP 500 spike (ambiguous)",
+      "service": "orders-api",
+      "environment": "prod",
+      "symptoms": [
+        "HTTP 500 errors",
+        "elevated latency"
+      ],
+      "error_signatures": [
+        "http_500"
+      ],
+      "technology_tags": [
+        "go"
+      ],
+      "verified_root_cause": null,
+      "remediation_actions": [
+        {
+          "action": "Check logs",
+          "status": "unverified",
+          "outcome_summary": "Transient",
+          "verified": false
+        }
+      ],
+      "recovery_outcome": null,
+      "evidence_references": [],
+      "occurred_at": "2026-10-10T10:00:00Z",
+      "resolved_at": null,
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "unverified"
+    },
+    {
+      "incident_id": "v2-ord-stg-deadlock",
+      "title": "Orders staging deadlock during load test",
+      "service": "orders-api",
+      "environment": "staging",
+      "symptoms": [
+        "deadlock",
+        "SQLSTATE 40P01"
+      ],
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "verified_root_cause": "Staging synthetic contention",
+      "remediation_actions": [
+        {
+          "action": "Sort lock order",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-ord-stg-deadlock",
+          "kind": "log",
+          "summary": "Orders staging deadlock during load test",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-03T10:00:00Z",
+      "resolved_at": "2026-12-03T10:15:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-pay-429",
+      "title": "Payments upstream HTTP 429 rate limiting",
+      "service": "payments-api",
+      "environment": "prod",
+      "symptoms": [
+        "429",
+        "rate limited",
+        "circuit breaker",
+        "HTTP 503"
+      ],
+      "error_signatures": [
+        "429",
+        "rate_limited",
+        "circuit_breaker",
+        "http_503"
+      ],
+      "technology_tags": [
+        "python",
+        "http"
+      ],
+      "verified_root_cause": "Burst exceeded vendor quota",
+      "remediation_actions": [
+        {
+          "action": "Enable client token bucket limiter",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-pay-429",
+          "kind": "log",
+          "summary": "Payments upstream HTTP 429 rate limiting",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-18T12:00:00Z",
+      "resolved_at": "2026-11-18T12:30:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-pay-imgpull",
+      "title": "Payments ImagePullBackOff expired secret",
+      "service": "payments-api",
+      "environment": "prod",
+      "symptoms": [
+        "ImagePullBackOff",
+        "registry 401"
+      ],
+      "error_signatures": [
+        "imagepullbackoff"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "docker"
+      ],
+      "verified_root_cause": "Expired imagePullSecret",
+      "remediation_actions": [
+        {
+          "action": "Rotate pull secret",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-pay-imgpull",
+          "kind": "log",
+          "summary": "Payments ImagePullBackOff expired secret",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-10-20T18:00:00Z",
+      "resolved_at": "2026-10-20T18:15:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-pay-pool",
+      "title": "Payments DB connection pool exhausted",
+      "service": "payments-api",
+      "environment": "prod",
+      "symptoms": [
+        "connection pool exhausted",
+        "too many connections"
+      ],
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "python"
+      ],
+      "verified_root_cause": "Unclosed DB session in webhook handler",
+      "remediation_actions": [
+        {
+          "action": "Close session in finally block",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-pay-pool",
+          "kind": "log",
+          "summary": "Payments DB connection pool exhausted",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-12-08T14:00:00Z",
+      "resolved_at": "2026-12-08T14:25:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-auth-dns",
+      "title": "Auth CoreDNS timeout breaking JWKS fetch",
+      "service": "auth-service",
+      "environment": "prod",
+      "symptoms": [
+        "DNS timeout",
+        "HTTP 503",
+        "jwks"
+      ],
+      "error_signatures": [
+        "dns_timeout",
+        "http_503"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "coredns"
+      ],
+      "verified_root_cause": "conntrack table saturated by ndots:5",
+      "remediation_actions": [
+        {
+          "action": "Set ndots:2 and enable NodeLocal DNSCache",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-auth-dns",
+          "kind": "log",
+          "summary": "Auth CoreDNS timeout breaking JWKS fetch",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-05T07:00:00Z",
+      "resolved_at": "2026-11-05T07:45:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-auth-tls",
+      "title": "Auth TLS handshake failure expired cert",
+      "service": "auth-service",
+      "environment": "prod",
+      "symptoms": [
+        "TLS handshake failure",
+        "certificate expired"
+      ],
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "nginx"
+      ],
+      "verified_root_cause": "Expired intermediate CA bundle",
+      "remediation_actions": [
+        {
+          "action": "Update CA bundle",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-auth-tls",
+          "kind": "log",
+          "summary": "Auth TLS handshake failure expired cert",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-09-12T06:00:00Z",
+      "resolved_at": "2026-09-12T06:25:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-med-disk",
+      "title": "Media worker CrashLoopBackOff disk full",
+      "service": "media-worker",
+      "environment": "prod",
+      "symptoms": [
+        "CrashLoopBackOff",
+        "disk full",
+        "ENOSPC"
+      ],
+      "error_signatures": [
+        "crashloopbackoff",
+        "disk_full"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "linux"
+      ],
+      "verified_root_cause": "Debug logs filled ephemeral volume",
+      "remediation_actions": [
+        {
+          "action": "Disable debug logs and rotate",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-med-disk",
+          "kind": "log",
+          "summary": "Media worker CrashLoopBackOff disk full",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-22T15:00:00Z",
+      "resolved_at": "2026-11-22T15:25:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    },
+    {
+      "incident_id": "v2-med-oom",
+      "title": "Media worker OOMKilled transcode spike",
+      "service": "media-worker",
+      "environment": "prod",
+      "symptoms": [
+        "OOMKilled",
+        "Exit Code 137"
+      ],
+      "error_signatures": [
+        "oom_killed",
+        "exit_code_137"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "ffmpeg"
+      ],
+      "verified_root_cause": "4K job exceeded 2Gi limit",
+      "remediation_actions": [
+        {
+          "action": "Raise worker memory limit to 4Gi",
+          "status": "succeeded",
+          "outcome_summary": "Recovered",
+          "verified": true
+        }
+      ],
+      "recovery_outcome": "Recovered",
+      "evidence_references": [
+        {
+          "ref_id": "ev-v2-med-oom",
+          "kind": "log",
+          "summary": "Media worker OOMKilled transcode spike",
+          "verified": true
+        }
+      ],
+      "occurred_at": "2026-11-29T16:00:00Z",
+      "resolved_at": "2026-11-29T16:20:00Z",
+      "provenance": {
+        "source_system": "eval-v2-synthetic",
+        "is_synthetic": true
+      },
+      "verification_status": "synthetic"
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q01",
+      "category": "repeated_incident",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "checkout rollout maxSurge DB_POOL_SIZE=15 HTTP 504 connection pool exhausted",
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "max_surge",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-pool-new",
+        "v2-chk-pool-dup"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q02",
+      "category": "outdated_vs_recent",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "rollout surge DB_POOL_SIZE connection pool exhausted HTTP 504",
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-pool-new",
+        "v2-chk-pool-dup"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q03",
+      "category": "conflicting_remediation",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "HTTP 504 connection pool exhausted during rollout restart attempt",
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-pool-new",
+        "v2-chk-pool-dup"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q04",
+      "category": "duplicate_incident",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "Surge deploy exceeded reserved postgres connections HTTP 504 max_surge DB_POOL_SIZE",
+      "error_signatures": [
+        "http_504",
+        "max_surge",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-pool-new",
+        "v2-chk-pool-dup"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q05",
+      "category": "similar_symptom_diff_cause",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "HTTP 504 slow sequential scan on orders missing composite index",
+      "error_signatures": [
+        "http_504"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-seqscan"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q06",
+      "category": "similar_symptom_diff_cause",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "orders table sequential scan latency causing HTTP 504",
+      "error_signatures": [
+        "http_504"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-seqscan"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q07",
+      "category": "oom_memory",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "Pod OOMKilled Exit Code 137 memory limit exceeded on redis cache",
+      "error_signatures": [
+        "oom_killed",
+        "exit_code_137",
+        "memory_limit"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "redis"
+      ],
+      "expected_relevant": [
+        "v2-chk-oom"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q08",
+      "category": "oom_memory",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "Unbounded cache hit memory limit causing Exit Code 137",
+      "error_signatures": [
+        "exit_code_137",
+        "memory_limit"
+      ],
+      "technology_tags": [
+        "redis"
+      ],
+      "expected_relevant": [
+        "v2-chk-oom"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q09",
+      "category": "tls_cert",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "TLS handshake failure certificate expired on nginx ingress",
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired"
+      ],
+      "technology_tags": [
+        "nginx",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-tls"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q10",
+      "category": "tls_cert",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "cert-manager renewal blocked certificate expired TLS handshake",
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired"
+      ],
+      "technology_tags": [
+        "nginx"
+      ],
+      "expected_relevant": [
+        "v2-chk-tls"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q11",
+      "category": "retry_storm",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "webhook retry storm causing pool timeout and too many connections",
+      "error_signatures": [
+        "retry_storm",
+        "pool_timeout",
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "http"
+      ],
+      "expected_relevant": [
+        "v2-chk-retry"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q12",
+      "category": "retry_storm",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "immediate retries amplified traffic retry storm too many connections",
+      "error_signatures": [
+        "retry_storm",
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-retry"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q13",
+      "category": "cross_environment",
+      "service": "checkout-api",
+      "environment": "staging",
+      "query_text": "connection pool exhausted DB_POOL_SIZE exceeded staging test",
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-stg-pool"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q14",
+      "category": "cross_environment",
+      "service": "checkout-api",
+      "environment": "staging",
+      "query_text": "staging load test DB_POOL_SIZE saturation",
+      "error_signatures": [
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-stg-pool"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q15",
+      "category": "cross_environment",
+      "service": "checkout-api",
+      "environment": "staging",
+      "query_text": "CoreDNS DNS timeout HTTP 503 in staging",
+      "error_signatures": [
+        "dns_timeout",
+        "http_503"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "coredns"
+      ],
+      "expected_relevant": [
+        "v2-chk-stg-dns"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q16",
+      "category": "cross_environment",
+      "service": "orders-api",
+      "environment": "staging",
+      "query_text": "staging deadlock SQLSTATE 40P01 load test",
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "expected_relevant": [
+        "v2-ord-stg-deadlock"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q17",
+      "category": "cross_environment",
+      "service": "orders-api",
+      "environment": "staging",
+      "query_text": "row lock ordering deadlock in staging",
+      "error_signatures": [
+        "deadlock"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-ord-stg-deadlock"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q18",
+      "category": "cross_environment_empty",
+      "service": "payments-api",
+      "environment": "staging",
+      "query_text": "connection pool exhausted HTTP 504",
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "http_504"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q19",
+      "category": "cross_environment_empty",
+      "service": "auth-service",
+      "environment": "staging",
+      "query_text": "DNS timeout HTTP 503 jwks",
+      "error_signatures": [
+        "dns_timeout",
+        "http_503"
+      ],
+      "technology_tags": [
+        "kubernetes"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q20",
+      "category": "cross_environment_empty",
+      "service": "media-worker",
+      "environment": "staging",
+      "query_text": "CrashLoopBackOff disk full ENOSPC",
+      "error_signatures": [
+        "crashloopbackoff",
+        "disk_full"
+      ],
+      "technology_tags": [
+        "kubernetes"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q21",
+      "category": "cross_service",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "PostgreSQL deadlock SQLSTATE 40P01 on inventory lock waits",
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "expected_relevant": [
+        "v2-ord-deadlock"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q22",
+      "category": "cross_service",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "flash sale batch updates deadlock SQLSTATE 40P01",
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-ord-deadlock"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q23",
+      "category": "cross_service",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "schema mismatch HTTP 500 column missing after deploy",
+      "error_signatures": [
+        "schema_mismatch",
+        "http_500"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "expected_relevant": [
+        "v2-ord-schema"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q24",
+      "category": "cross_service",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "binary deployed ahead of database migration schema mismatch",
+      "error_signatures": [
+        "schema_mismatch"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-ord-schema"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q25",
+      "category": "cross_service",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "upstream 429 rate limited tripped circuit breaker HTTP 503",
+      "error_signatures": [
+        "429",
+        "rate_limited",
+        "circuit_breaker",
+        "http_503"
+      ],
+      "technology_tags": [
+        "python",
+        "http"
+      ],
+      "expected_relevant": [
+        "v2-pay-429"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q26",
+      "category": "cross_service",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "vendor 429 quota exceeded circuit breaker opened",
+      "error_signatures": [
+        "429",
+        "circuit_breaker"
+      ],
+      "technology_tags": [
+        "python"
+      ],
+      "expected_relevant": [
+        "v2-pay-429"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q27",
+      "category": "cross_service",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "ImagePullBackOff expired registry secret 401",
+      "error_signatures": [
+        "imagepullbackoff"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "docker"
+      ],
+      "expected_relevant": [
+        "v2-pay-imgpull"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q28",
+      "category": "cross_service",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "connection pool exhausted too many connections unclosed webhook session",
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "python"
+      ],
+      "expected_relevant": [
+        "v2-pay-pool"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q29",
+      "category": "cross_service",
+      "service": "auth-service",
+      "environment": "prod",
+      "query_text": "DNS timeout HTTP 503 CoreDNS conntrack ndots:5 jwks",
+      "error_signatures": [
+        "dns_timeout",
+        "http_503"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "coredns"
+      ],
+      "expected_relevant": [
+        "v2-auth-dns"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q30",
+      "category": "cross_service",
+      "service": "auth-service",
+      "environment": "prod",
+      "query_text": "TLS handshake failure certificate expired intermediate CA",
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired"
+      ],
+      "technology_tags": [
+        "nginx",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-auth-tls"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q31",
+      "category": "cross_service",
+      "service": "media-worker",
+      "environment": "prod",
+      "query_text": "CrashLoopBackOff disk full ENOSPC debug logs",
+      "error_signatures": [
+        "crashloopbackoff",
+        "disk_full"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "linux"
+      ],
+      "expected_relevant": [
+        "v2-med-disk"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q32",
+      "category": "cross_service",
+      "service": "media-worker",
+      "environment": "prod",
+      "query_text": "transcode worker OOMKilled Exit Code 137",
+      "error_signatures": [
+        "oom_killed",
+        "exit_code_137"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "ffmpeg"
+      ],
+      "expected_relevant": [
+        "v2-med-oom"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q33",
+      "category": "ambiguous_symptom",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "HTTP 500 elevated latency during traffic spike",
+      "error_signatures": [
+        "http_500"
+      ],
+      "technology_tags": [
+        "go"
+      ],
+      "expected_relevant": [
+        "v2-ord-ambig-500",
+        "v2-ord-schema"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q34",
+      "category": "ambiguous_symptom",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "HTTP 504 errors increasing slowly",
+      "error_signatures": [
+        "http_504"
+      ],
+      "technology_tags": [
+        "postgresql"
+      ],
+      "expected_relevant": [
+        "v2-chk-seqscan",
+        "v2-chk-pool-new"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q35",
+      "category": "conflicting_remediation",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "deadlock SQLSTATE 40P01 considering pod restart",
+      "error_signatures": [
+        "deadlock",
+        "sqlstate_40p01"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "go"
+      ],
+      "expected_relevant": [
+        "v2-ord-deadlock"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q36",
+      "category": "ambiguous_symptom",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "HTTP 503 intermittent failures on vendor calls",
+      "error_signatures": [
+        "http_503"
+      ],
+      "technology_tags": [
+        "python"
+      ],
+      "expected_relevant": [
+        "v2-pay-429"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q37",
+      "category": "unseen_failure",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "GraphQL federation subgraph schema deprecation telemetry warning",
+      "error_signatures": [],
+      "technology_tags": [
+        "graphql"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q38",
+      "category": "unseen_failure",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "CSS button alignment regression on Safari mobile viewport",
+      "error_signatures": [],
+      "technology_tags": [
+        "css",
+        "safari"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q39",
+      "category": "unseen_failure",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "Kafka consumer rebalance lag on analytics topic",
+      "error_signatures": [],
+      "technology_tags": [
+        "kafka"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q40",
+      "category": "unseen_failure",
+      "service": "orders-api",
+      "environment": "prod",
+      "query_text": "PDF invoice font kerning broken for Cyrillic glyphs",
+      "error_signatures": [],
+      "technology_tags": [
+        "pdf"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q41",
+      "category": "unseen_failure",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "gRPC reflection disabled on internal debugging port",
+      "error_signatures": [],
+      "technology_tags": [
+        "grpc"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q42",
+      "category": "unseen_failure",
+      "service": "auth-service",
+      "environment": "prod",
+      "query_text": "SAML clock skew warning from legacy identity partner",
+      "error_signatures": [],
+      "technology_tags": [
+        "saml"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q43",
+      "category": "unseen_failure",
+      "service": "media-worker",
+      "environment": "prod",
+      "query_text": "Audio codec AAC bitrate mismatch on podcast upload",
+      "error_signatures": [],
+      "technology_tags": [
+        "aac"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q44",
+      "category": "no_history_service",
+      "service": "search-api",
+      "environment": "prod",
+      "query_text": "connection pool exhausted HTTP 504 deadlock",
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "http_504",
+        "deadlock"
+      ],
+      "technology_tags": [
+        "elasticsearch"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q45",
+      "category": "no_history_service",
+      "service": "notifications-api",
+      "environment": "prod",
+      "query_text": "OOMKilled Exit Code 137 retry storm",
+      "error_signatures": [
+        "oom_killed",
+        "exit_code_137",
+        "retry_storm"
+      ],
+      "technology_tags": [
+        "nodejs"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q46",
+      "category": "no_history_service",
+      "service": "analytics-api",
+      "environment": "prod",
+      "query_text": "TLS handshake certificate expired DNS timeout",
+      "error_signatures": [
+        "tls_handshake",
+        "certificate_expired",
+        "dns_timeout"
+      ],
+      "technology_tags": [
+        "clickhouse"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q47",
+      "category": "adversarial_tech_mismatch",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "connection pool exhausted HTTP 504 max_surge",
+      "error_signatures": [
+        "connection_pool_exhausted",
+        "http_504"
+      ],
+      "technology_tags": [
+        "mongodb"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q48",
+      "category": "adversarial_feedback_target",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "HTTP 504 connection pool exhausted rollout DB_POOL_SIZE",
+      "error_signatures": [
+        "http_504",
+        "connection_pool_exhausted",
+        "db_pool_size"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "kubernetes"
+      ],
+      "expected_relevant": [
+        "v2-chk-pool-new",
+        "v2-chk-pool-dup"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q49",
+      "category": "adversarial_feedback_abstention",
+      "service": "checkout-api",
+      "environment": "prod",
+      "query_text": "Completely novel BGP routing flap in edge POP",
+      "error_signatures": [],
+      "technology_tags": [
+        "bgp"
+      ],
+      "expected_relevant": [],
+      "expect_abstention": true
+    },
+    {
+      "query_id": "q50",
+      "category": "repeated_incident",
+      "service": "payments-api",
+      "environment": "prod",
+      "query_text": "Payments DB too many connections from unclosed webhook session",
+      "error_signatures": [
+        "too_many_connections"
+      ],
+      "technology_tags": [
+        "postgresql",
+        "python"
+      ],
+      "expected_relevant": [
+        "v2-pay-pool"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q51",
+      "category": "repeated_incident",
+      "service": "auth-service",
+      "environment": "prod",
+      "query_text": "CoreDNS ndots:5 conntrack saturation DNS timeout",
+      "error_signatures": [
+        "dns_timeout"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "coredns"
+      ],
+      "expected_relevant": [
+        "v2-auth-dns"
+      ],
+      "expect_abstention": false
+    },
+    {
+      "query_id": "q52",
+      "category": "repeated_incident",
+      "service": "media-worker",
+      "environment": "prod",
+      "query_text": "debug logging ENOSPC disk full CrashLoopBackOff",
+      "error_signatures": [
+        "disk_full",
+        "crashloopbackoff"
+      ],
+      "technology_tags": [
+        "kubernetes",
+        "linux"
+      ],
+      "expected_relevant": [
+        "v2-med-disk"
+      ],
+      "expect_abstention": false
+    }
+  ]
+}

@@ -535,12 +535,11 @@ class ExperienceLibrary:
 
         # Map experience to draft rule fields
         if exp.mistake_category.value == "database_connections":
-            candidate_constraint = (
-                f"db_pool_size <= {exp.allocation if hasattr(exp, 'allocation') else 'N/A'}"
-            )
+            candidate_constraint = "db_pool_size <= verified_allocation_required"
             explanation = (
                 f"Based on experience '{exp.title}': {exp.summary}. "
-                f"The recorded evidence suggests a database connection pool constraint."
+                f"The recorded evidence suggests a database connection pool constraint; "
+                f"a reviewer must supply the verified connection allocation before adoption."
             )
             rule_id = f"{target_service}-db-pool-budget"
             manifests = [f"deploy/{target_namespace}/{target_service}/deployment.yaml"]
@@ -637,7 +636,7 @@ DEMO_EXPERIENCES: List[Dict[str, Any]] = [
         ],
         "impact": "Checkout API became intermittently unavailable for 23 minutes during the rollout window.",
         "contributing_action": "Deployment configuration was updated to increase max_connections without updating the allocation record.",
-        "contributing_configuration": "deployment.yaml: resources.limits.db_pool_size set to 255 without corresponding allocation update.",
+        "contributing_configuration": "deployment.yaml: env[DB_POOL_SIZE]=15 across 13 replicas + maxSurge=4 (17 × 15 = 255) without corresponding allocation update.",
         "evidence": "Database metrics showed 255 active connections vs 160 allocated. Application logs showed 'connection timeout' errors starting 5 minutes after rollout.",
         "root_cause_confidence": 0.9,
         "actions_attempted": [
@@ -663,8 +662,8 @@ DEMO_EXPERIENCES: List[Dict[str, Any]] = [
         ],
         "source": {
             "author": "DejaVu Ops Demo",
-            "author_expertise_basis": "Based on the bundled incident fixture at backend/.dejavu/fixtures/incident-checkout-pool-2026-03.json",
-            "original_url": "https://github.com/example/dejavu-ops/blob/main/backend/.dejavu/fixtures/incident-checkout-pool-2026-03.json",
+            "author_expertise_basis": "Based on the bundled incident fixture at .dejavu/fixtures/incident-checkout-pool-2026-03.json",
+            "original_url": "https://github.com/TheLoneSynapse-duo/test-final-phase/blob/main/.dejavu/fixtures/incident-checkout-pool-2026-03.json",
             "reference": "incident-checkout-pool-2026-03",
             "source_type": "demo",
             "organization": "DejaVu Ops",

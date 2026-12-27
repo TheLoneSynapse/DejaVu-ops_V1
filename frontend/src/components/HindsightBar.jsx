@@ -11,6 +11,7 @@ export default function HindsightBar({
   onOpenIncidents,
 }) {
   const [status, setStatus] = useState(null);
+  const [connState, setConnState] = useState('loading');
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState(PRESET_QUERY);
   const [loading, setLoading] = useState(false);
@@ -22,8 +23,10 @@ export default function HindsightBar({
     try {
       const data = await hindsightService.status();
       setStatus(data);
-    } catch {
-      /* ignore transient offline status */
+      setConnState('connected');
+    } catch (err) {
+      const httpStatus = err?.response?.status;
+      setConnState(httpStatus === 401 || httpStatus === 403 ? 'auth_required' : 'unavailable');
     }
   }, []);
 
@@ -55,22 +58,36 @@ export default function HindsightBar({
       setRecallResults(rec?.results || []);
       setReflectAnswer(ref || null);
       await refreshStatus();
-    } catch {
-      setError('Hindsight query failed — check backend connection.');
+    } catch (err) {
+      const httpStatus = err?.response?.status;
+      if (httpStatus === 401 || httpStatus === 403) {
+        setError('Authentication required — sign in with your operator session token.');
+      } else {
+        setError('Memory query unavailable — verify the backend server is running.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const isCloud = status?.mode === 'hindsight';
+  const isCloud = connState === 'connected' && status?.mode === 'hindsight';
+  const badgeLabel = connState === 'auth_required'
+    ? 'Memory · Auth required'
+    : connState === 'unavailable'
+      ? 'Memory · Unavailable'
+      : connState === 'loading'
+        ? 'Memory · Connecting'
+        : isCloud
+          ? 'Hindsight Cloud'
+          : 'Memory · Local offline';
 
   return (
     <section className="hs-bar" aria-label="Hindsight Agent Memory">
       <div className="hs-bar-row">
         <div className="hs-bar-meta">
-          <span className={`hs-pill ${isCloud ? 'is-cloud' : 'is-local'}`}>
+          <span className={`hs-pill ${isCloud ? 'is-cloud' : 'is-local'}`} role="status">
             <span className="hs-dot" />
-            Hindsight {isCloud ? 'Cloud' : 'Local'}
+            {badgeLabel}
           </span>
 
           <span className="hs-kv">

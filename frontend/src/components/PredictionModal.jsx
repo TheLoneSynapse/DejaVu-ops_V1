@@ -109,38 +109,23 @@ function SignalNode({ item, visible, isLast, index }) {
   );
 }
 
-function ConfidenceRing({ confidence, visible }) {
-  const animated = useCountUp(confidence * 100, 1500, 0, visible);
-  const circumference = 2 * Math.PI * 22;
-  const offset = circumference - (animated / 100) * circumference;
-
+function AdvisoryBadge({ isSynthetic, visible }) {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.5 }}
+      initial={{ opacity: 0, scale: 0.8 }}
       animate={visible ? { opacity: 1, scale: 1 } : {}}
-      transition={{ type: 'spring', stiffness: 300, damping: 20, delay: 0.3 }}
-      className="relative w-[56px] h-[56px] flex items-center justify-center flex-shrink-0"
+      transition={{ type: 'spring', stiffness: 300, damping: 20, delay: 0.2 }}
+      className="relative w-[56px] h-[56px] rounded-xl flex flex-col items-center justify-center flex-shrink-0"
+      style={{
+        background: isSynthetic ? 'rgba(245,158,11,0.1)' : 'rgba(161,161,170,0.08)',
+        border: `1px solid ${isSynthetic ? 'rgba(245,158,11,0.35)' : 'rgba(161,161,170,0.25)'}`,
+      }}
+      title="Forecasts are advisory hypotheses, not calibrated probabilities"
     >
-      <svg width="56" height="56" className="-rotate-90">
-        <circle cx="28" cy="28" r="22" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="4" />
-        <motion.circle
-          cx="28" cy="28" r="22"
-          fill="none"
-          stroke={confidence > 0.7 ? '#ef4444' : confidence > 0.4 ? '#f59e0b' : '#10b981'}
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={visible ? { strokeDashoffset: offset } : {}}
-          transition={{ duration: 1.5, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
-          style={{ filter: `drop-shadow(0 0 6px ${confidence > 0.7 ? 'rgba(239,68,68,0.5)' : confidence > 0.4 ? 'rgba(245,158,11,0.5)' : 'rgba(16,185,129,0.5)'})` }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-[12px] font-bold font-mono" style={{ color: confidence > 0.7 ? '#ef4444' : confidence > 0.4 ? '#f59e0b' : '#10b981' }}>
-          {visible ? animated : 0}%
-        </span>
-      </div>
+      <AlertTriangle size={16} style={{ color: isSynthetic ? '#fbbf24' : '#a1a1aa' }} />
+      <span className="text-[8px] font-bold font-mono uppercase mt-1" style={{ color: isSynthetic ? '#fbbf24' : '#a1a1aa' }}>
+        {isSynthetic ? 'SIM' : 'ADV'}
+      </span>
     </motion.div>
   );
 }
@@ -167,7 +152,6 @@ export default function PredictionModal({ prediction, incidentTitle, incidentSta
   const chain = allClear
     ? []
     : (prediction.causal_chain?.length ? prediction.causal_chain : signalsFromEvents(events));
-  const confidence = prediction?.confidence || 0;
   const isCorrect = prediction?.outcome === 'correct';
   const isIncorrect = prediction?.outcome === 'incorrect';
 
@@ -353,7 +337,7 @@ export default function PredictionModal({ prediction, incidentTitle, incidentSta
                     }} />
 
                     <div className="relative z-10 flex items-start gap-4">
-                      <ConfidenceRing confidence={confidence} visible={showPrediction} />
+                      <AdvisoryBadge isSynthetic={Boolean(prediction.is_synthetic)} visible={showPrediction} />
 
                       <div className="flex-1 min-w-0 pt-1">
                         <div className="flex items-center gap-2 mb-3">
@@ -377,13 +361,13 @@ export default function PredictionModal({ prediction, incidentTitle, incidentSta
                           <span
                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold font-mono"
                             style={{
-                              background: confidence > 0.7 ? 'rgba(239,68,68,0.12)' : 'rgba(245,158,11,0.12)',
-                              color: confidence > 0.7 ? '#f87171' : '#fbbf24',
-                              border: `1px solid ${confidence > 0.7 ? 'rgba(239,68,68,0.2)' : 'rgba(245,158,11,0.2)'}`,
+                              background: prediction.is_synthetic ? 'rgba(245,158,11,0.12)' : 'rgba(161,161,170,0.12)',
+                              color: prediction.is_synthetic ? '#fbbf24' : '#d4d4d8',
+                              border: `1px solid ${prediction.is_synthetic ? 'rgba(245,158,11,0.25)' : 'rgba(161,161,170,0.25)'}`,
                             }}
                           >
                             <Activity size={10} />
-                            {Math.round(confidence * 100)}% confidence
+                            {prediction.is_synthetic ? 'Synthetic preview' : 'Advisory hypothesis'}
                           </span>
                           {prediction.time_to_failure_minutes !== null && (
                             <span className="flex items-center gap-1.5 text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
@@ -433,13 +417,13 @@ export default function PredictionModal({ prediction, incidentTitle, incidentSta
             {!allClear && chain.length === 0 && showPrediction && (
               <div className="relative p-5 rounded-2xl overflow-hidden mt-2" style={{ animation: 'fadeInUp 0.5s forwards' }}>
                 <div className="relative z-10 flex items-start gap-4">
-                  <ConfidenceRing confidence={confidence} visible={showPrediction} />
+                  <AdvisoryBadge isSynthetic={Boolean(prediction.is_synthetic)} visible={showPrediction} />
                   <div className="flex-1 min-w-0 pt-1">
                     <h3 className="text-[15px] font-bold leading-snug mb-3">
                       <TypewriterText text={prediction.predicted_failure} delay={200} speed={18} />
                     </h3>
                     <div className="flex flex-wrap items-center gap-3 mb-4">
-                      <span className="tag tag-warning">{Math.round(confidence * 100)}% confidence</span>
+                      <span className="tag tag-warning">{prediction.is_synthetic ? 'Synthetic preview' : 'Advisory hypothesis'}</span>
                       {prediction.time_to_failure_minutes !== null && (
                         <span className="flex items-center gap-1 text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
                           <Clock size={10} /> ~{prediction.time_to_failure_minutes} min

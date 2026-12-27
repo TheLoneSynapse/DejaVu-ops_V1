@@ -6,13 +6,13 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Header
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 from uuid import UUID
 from typing import Literal
-import hmac
 from app.config import settings
+from app.security import require_admin_auth, require_api_auth, require_review_secret
 from app.services.experience_advisor import ExperienceAdvisor
 
 from app.guardrails.rules import (
@@ -101,12 +101,12 @@ class AdvisorFeedback(BaseModel):
     value: Literal["useful", "irrelevant"]
 
 
-@router.get("/advisor/incidents/{incident_id}/context")
+@router.get("/advisor/incidents/{incident_id}/context", dependencies=[Depends(require_api_auth)])
 async def advisor_context(incident_id: UUID):
     return await (await _get_advisor()).context(incident_id)
 
 
-@router.put("/advisor/incidents/{incident_id}/context")
+@router.put("/advisor/incidents/{incident_id}/context", dependencies=[Depends(require_api_auth)])
 async def save_advisor_context(incident_id: UUID, payload: AdvisorContext):
     data = payload.model_dump()
     data["service"] = data["service"].lower()
@@ -115,12 +115,12 @@ async def save_advisor_context(incident_id: UUID, payload: AdvisorContext):
     return await (await _get_advisor()).context(incident_id, data)
 
 
-@router.get("/advisor/incidents/{incident_id}/warnings")
+@router.get("/advisor/incidents/{incident_id}/warnings", dependencies=[Depends(require_api_auth)])
 async def advisor_warnings(incident_id: UUID):
     return await (await _get_advisor()).warnings(incident_id)
 
 
-@router.post("/advisor/warnings/{warning_id}/feedback")
+@router.post("/advisor/warnings/{warning_id}/feedback", dependencies=[Depends(require_api_auth)])
 async def advisor_feedback(warning_id: UUID, payload: AdvisorFeedback):
     try:
         return await (await _get_advisor()).feedback(warning_id, payload.value)
@@ -128,7 +128,7 @@ async def advisor_feedback(warning_id: UUID, payload: AdvisorFeedback):
         raise HTTPException(404, str(exc)) from exc
 
 
-@router.get("/{experience_id}/review")
+@router.get("/{experience_id}/review", dependencies=[Depends(require_api_auth)])
 async def get_lesson_review(experience_id: str):
     advisor = await _get_advisor()
     if not await advisor.library.get_experience(experience_id):
@@ -136,15 +136,8 @@ async def get_lesson_review(experience_id: str):
     return await advisor.get_review(experience_id)
 
 
-@router.put("/{experience_id}/review")
-async def review_lesson(experience_id: str, payload: LessonReview,
-                        x_experience_review_key: Optional[str] = Header(default=None)):
-    if not settings.EXPERIENCE_REVIEW_SECRET:
-        raise HTTPException(503, "Set EXPERIENCE_REVIEW_SECRET on the backend to enable workspace review")
-    if not x_experience_review_key or not hmac.compare_digest(
-        x_experience_review_key.encode(), settings.EXPERIENCE_REVIEW_SECRET.encode(),
-    ):
-        raise HTTPException(403, "Invalid workspace review key")
+@router.put("/{experience_id}/review", dependencies=[Depends(require_review_secret)])
+async def review_lesson(experience_id: str, payload: LessonReview):
     try:
         return await (await _get_advisor()).review(
             experience_id, payload.reviewer.strip(), payload.service.lower(),
@@ -188,7 +181,7 @@ def _reset_exercise_state(exercise_id: str) -> bool:
 
 # ── Experience CRUD ──────────────────────────────────────────────────────────
 
-@router.post("", response_model=Experience)
+@router.post("", response_model=Experience, dependencies=[Depends(require_api_auth)])
 async def create_experience(payload: ExperienceCreate):
     """Create a new experience record."""
     library = await _get_library()
@@ -198,10 +191,10 @@ async def create_experience(payload: ExperienceCreate):
         raise
     except Exception as exc:
         logger.error("Failed to create experience: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Failed to create experience: {exc}")
+        raise HTTPException(status_code=500, detail="Failed to create experience.")
 
 
-@router.get("", response_model=List[ExperienceListItem])
+@router.get("", response_model=List[ExperienceListItem], dependencies=[Depends(require_api_auth)])
 async def list_experiences(
     role: Optional[str] = Query(None, description="Filter by developer role"),
     level: Optional[str] = Query(None, description="Filter by experience level"),
@@ -222,7 +215,7 @@ async def list_experiences(
     )
 
 
-@router.get("/search", response_model=List[ExperienceSearchResult])
+@router.get("/search", response_model=List[ExperienceSearchResult], dependencies=[Depends(require_api_auth)])
 async def search_experiences(
     q: str = Query(..., description="Search query"),
     roles: Optional[str] = Query(None, description="Comma-separated roles to filter"),
@@ -234,7 +227,7 @@ async def search_experiences(
     return await library.search_experiences(query=q, roles=role_list, limit=limit)
 
 
-@router.put("/{experience_id}", response_model=Experience)
+@router.put("/{experience_id}", response_model=Experience, dependencies=[Depends(require_api_auth)])
 async def update_experience(
     experience_id: str,
     payload: Dict[str, Any],
@@ -247,7 +240,7 @@ async def update_experience(
     return exp
 
 
-@router.delete("/{experience_id}")
+@router.delete("/{experience_id}", dependencies=[Depends(require_admin_auth)])
 async def delete_experience(experience_id: str):
     """Mark an experience as rejected (soft delete)."""
     library = await _get_library()
@@ -259,7 +252,7 @@ async def delete_experience(experience_id: str):
 
 # ── Export ───────────────────────────────────────────────────────────────────
 
-@router.get("/{experience_id}/export")
+@router.get("/{experience_id}/export", dependencies=[Depends(require_api_auth)])
 async def export_experience(experience_id: str):
     """Export a single experience as versioned JSON."""
     library = await _get_library()
@@ -269,7 +262,7 @@ async def export_experience(experience_id: str):
     return export_data
 
 
-@router.post("/export-selected")
+@router.post("/export-selected", dependencies=[Depends(require_api_auth)])
 async def export_selected_experiences(payload: Dict[str, List[str]]):
     """Export multiple selected experiences as a versioned collection."""
     library = await _get_library()
@@ -281,7 +274,7 @@ async def export_selected_experiences(payload: Dict[str, List[str]]):
 
 # ── Import ───────────────────────────────────────────────────────────────────
 
-@router.post("/import/preview", response_model=ImportPreview)
+@router.post("/import/preview", response_model=ImportPreview, dependencies=[Depends(require_api_auth)])
 async def preview_import(payload: Dict[str, List[Dict[str, Any]]]):
     """Preview an import: validate, check duplicates, identify missing info."""
     library = await _get_library()
@@ -295,7 +288,7 @@ class ImportConfirmRequest(BaseModel):
     local_notes: Optional[str] = None
 
 
-@router.post("/import/confirm")
+@router.post("/import/confirm", dependencies=[Depends(require_api_auth)])
 async def confirm_import(payload: ImportConfirmRequest):
     """Confirm and execute an import."""
     library = await _get_library()
@@ -324,7 +317,7 @@ async def confirm_import(payload: ImportConfirmRequest):
 
 # ── Draft Rule from Experience ───────────────────────────────────────────────
 
-@router.post("/{experience_id}/draft-rule")
+@router.post("/{experience_id}/draft-rule", dependencies=[Depends(require_api_auth)])
 async def create_draft_rule_from_experience(
     experience_id: str,
     payload: Dict[str, str],
@@ -418,7 +411,7 @@ async def create_draft_rule_from_experience(
 
 # ── Incident Memory Integration ─────────────────────────────────────────────
 
-@router.get("/relevant")
+@router.get("/relevant", dependencies=[Depends(require_api_auth)])
 async def get_relevant_experiences(
     symptoms: str = Query(..., description="Comma-separated symptoms"),
     roles: Optional[str] = Query(None, description="Comma-separated roles"),
@@ -432,7 +425,7 @@ async def get_relevant_experiences(
 
 # ── Health / Demo Data ───────────────────────────────────────────────────────
 
-@router.get("/demo")
+@router.get("/demo", dependencies=[Depends(require_api_auth)])
 async def get_demo_experiences():
     """Get the bundled demonstration experiences."""
     from app.services.experience_library import DEMO_EXPERIENCES
@@ -444,7 +437,7 @@ async def get_demo_experiences():
     }
 
 
-@router.get("/categories")
+@router.get("/categories", dependencies=[Depends(require_api_auth)])
 async def list_categories():
     """List available mistake categories and their descriptions."""
     from app.models.experience import MistakeCategory
@@ -540,13 +533,13 @@ class SaveLearningResponse(BaseModel):
     message: str
 
 
-@router.get("/exercises", response_model=List[ExerciseCatalogEntry])
+@router.get("/exercises", response_model=List[ExerciseCatalogEntry], dependencies=[Depends(require_api_auth)])
 async def list_exercise_catalog():
     """Return the catalog of available incident exercises."""
     return describe_all_exercises()
 
 
-@router.get("/exercises/{exercise_id}", response_model=ExerciseMetadata)
+@router.get("/exercises/{exercise_id}", response_model=ExerciseMetadata, dependencies=[Depends(require_api_auth)])
 async def get_exercise_metadata(exercise_id: str):
     """Get metadata and available steps for an exercise."""
     exercise = _get_exercise_state(exercise_id)
@@ -566,7 +559,7 @@ async def get_exercise_metadata(exercise_id: str):
     )
 
 
-@router.post("/exercises/{exercise_id}/reset")
+@router.post("/exercises/{exercise_id}/reset", dependencies=[Depends(require_api_auth)])
 async def reset_exercise(exercise_id: str):
     """Reset an exercise to its initial state."""
     if not _reset_exercise_state(exercise_id):
@@ -574,7 +567,7 @@ async def reset_exercise(exercise_id: str):
     return {"status": "reset", "exercise_id": exercise_id}
 
 
-@router.post("/exercises/{exercise_id}/step", response_model=ExerciseResultResponse)
+@router.post("/exercises/{exercise_id}/step", response_model=ExerciseResultResponse, dependencies=[Depends(require_api_auth)])
 async def run_exercise_step(
     exercise_id: str,
     request: StepRequest,
@@ -639,7 +632,7 @@ async def run_exercise_step(
     )
 
 
-@router.get("/exercises/{exercise_id}/state", response_model=ExerciseStateResponse)
+@router.get("/exercises/{exercise_id}/state", response_model=ExerciseStateResponse, dependencies=[Depends(require_api_auth)])
 async def get_exercise_state(exercise_id: str):
     """Get the current state snapshot of an exercise."""
     exercise = _get_exercise_state(exercise_id)
@@ -651,7 +644,7 @@ async def get_exercise_state(exercise_id: str):
     )
 
 
-@router.post("/exercises/{exercise_id}/save-learning", response_model=SaveLearningResponse)
+@router.post("/exercises/{exercise_id}/save-learning", response_model=SaveLearningResponse, dependencies=[Depends(require_api_auth)])
 async def save_exercise_learning(
     exercise_id: str,
     request: SaveLearningRequest,
@@ -740,7 +733,7 @@ async def save_exercise_learning(
 
 
 # Static GET routes must precede this catch-all identifier route.
-@router.get("/{experience_id}", response_model=Experience)
+@router.get("/{experience_id}", response_model=Experience, dependencies=[Depends(require_api_auth)])
 async def get_experience(experience_id: str):
     """Get a single experience by ID."""
     library = await _get_library()

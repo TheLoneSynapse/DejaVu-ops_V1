@@ -14,11 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Header, Query
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.security import require_admin_auth, require_api_auth, require_notification_secret
 
 from ..guardrails import capacity
 from ..guardrails.evaluator import evaluate as run_evaluate
@@ -129,7 +130,7 @@ class DraftRequest(BaseModel):
     deployment: str = "checkout-api"
     container: str = "checkout-api"
     pool_env_var: str = capacity.DEFAULT_POOL_ENV_VAR
-    rule_id: Optional[str] = None
+    rule_id: Optional[str] = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
     title: Optional[str] = None
     evidence_quote: Optional[str] = None
     manifests: Optional[List[str]] = None
@@ -156,7 +157,7 @@ class EvaluateRequest(BaseModel):
 # ── rules ───────────────────────────────────────────────────────────────────
 
 
-@router.get("/rules", summary="List adopted rules and awaiting-review drafts")
+@router.get("/rules", summary="List adopted rules and awaiting-review drafts", dependencies=[Depends(require_api_auth)])
 async def list_rules():
     adopted, adopted_issues = load_rules(default_rule_dir())
     drafts, draft_issues = load_rules(default_draft_dir())
@@ -173,7 +174,7 @@ async def list_rules():
     }
 
 
-@router.get("/rules/{rule_id}", summary="Read one rule, newest version unless ?version=")
+@router.get("/rules/{rule_id}", summary="Read one rule, newest version unless ?version=", dependencies=[Depends(require_api_auth)])
 async def get_rule(rule_id: str, version: Optional[int] = None, source: Optional[str] = Query(None)):
     directory = default_draft_dir() if source == "drafts" else default_rule_dir()
     if source == "drafts":
@@ -191,7 +192,7 @@ async def get_rule(rule_id: str, version: Optional[int] = None, source: Optional
     return {"rule": loaded.rule, "path": str(loaded.path), "issues": loaded.problems}
 
 
-@router.get("/incidents/demo", summary="Demonstration incident with recorded evidence (bundled fixture)")
+@router.get("/incidents/demo", summary="Demonstration incident with recorded evidence (bundled fixture)", dependencies=[Depends(require_api_auth)])
 async def demo_incident():
     if not FIXTURE_PATH.exists():
         raise HTTPException(status_code=404, detail=f"fixture missing at {FIXTURE_PATH}")
@@ -351,13 +352,13 @@ async def _make_draft(payload: DraftRequest) -> tuple[dict, dict]:
     }
 
 
-@router.post("/rules/draft", summary="Create a draft rule from recorded incident evidence")
+@router.post("/rules/draft", summary="Create a draft rule from recorded incident evidence", dependencies=[Depends(require_api_auth)])
 async def draft_rule(payload: DraftRequest):
     rule, meta = await _make_draft(payload)
     return {"rule": rule, **meta}
 
 
-@router.post("/rules/drafts", summary="Save a draft rule for review (survives refresh)")
+@router.post("/rules/drafts", summary="Save a draft rule for review (survives refresh)", dependencies=[Depends(require_api_auth)])
 async def save_draft_rule(payload: DraftRequest):
     rule, meta = await _make_draft(payload)
     problems = validate_rule(rule)
@@ -375,7 +376,7 @@ async def save_draft_rule(payload: DraftRequest):
     }
 
 
-@router.post("/rules/adopt", summary="Complete review and write the rule into .dejavu/rules")
+@router.post("/rules/adopt", summary="Complete review and write the rule into .dejavu/rules", dependencies=[Depends(require_admin_auth)])
 async def adopt_rule(payload: AdoptRequest):
     rule = dict(payload.rule)
     reviewers = [r.strip() for r in payload.reviewed_by if r and r.strip()]
@@ -451,7 +452,7 @@ def _extract_allocation(text: str) -> tuple[Optional[int], str]:
     return None, sentences[0] if sentences else ""
 
 
-@router.post("/extract", summary="Mine an allocation candidate and evidence sentence from incident text")
+@router.post("/extract", summary="Mine an allocation candidate and evidence sentence from incident text", dependencies=[Depends(require_api_auth)])
 async def extract_evidence(payload: ExtractRequest):
     if not payload.report.strip():
         raise HTTPException(status_code=400, detail="Provide the outage report text in 'report'.")
@@ -487,7 +488,7 @@ def _rule_missing(rule_id: str, detail: str) -> dict:
     }
 
 
-@router.post("/evaluate", summary="Evaluate a proposed Deployment against an adopted rule")
+@router.post("/evaluate", summary="Evaluate a proposed Deployment against an adopted rule", dependencies=[Depends(require_api_auth)])
 async def evaluate_change(payload: EvaluateRequest):
     if not payload.content.strip():
         raise HTTPException(status_code=400, detail="Provide the proposed Deployment in 'content'.")
@@ -507,7 +508,7 @@ async def evaluate_change(payload: EvaluateRequest):
     )
 
 
-@router.get("/incidents/{incident_id}", summary="Read one incident (fixture or incident store) with its evidence")
+@router.get("/incidents/{incident_id}", summary="Read one incident (fixture or incident store) with its evidence", dependencies=[Depends(require_api_auth)])
 async def read_incident(incident_id: str):
     incident, source = await _load_incident(incident_id)
     return {**incident, "available": True, "incident_source": source}
@@ -534,10 +535,10 @@ def _git(*args: str) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-@router.get("/integration", summary="GitHub workflow and check status for this repository")
+@router.get("/integration", summary="GitHub workflow and check status for this repository", dependencies=[Depends(require_api_auth)])
 async def integration_status():
     """Reports only what can be established locally or from the GitHub API."""
-    remote = _git("remote", "get-url", "origin") or ""
+    remote = re.sub(r"://[^/@\s]+@", "://[REDACTED]@", _git("remote", "get-url", "origin") or "")
     match = _GITHUB_REMOTE.search(remote)
     repository = match.group("repo") if match else None
     head_sha = _git("rev-parse", "HEAD")
@@ -670,7 +671,7 @@ def _constant_time_compare(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
 
 
-@router.post("/notifications/preferences", response_model=NotificationPreferences)
+@router.post("/notifications/preferences", response_model=NotificationPreferences, dependencies=[Depends(require_admin_auth)])
 async def save_notification_preferences(payload: NotificationPreferences):
     if not settings.NOTIFICATION_SECRET:
         raise HTTPException(
@@ -681,7 +682,7 @@ async def save_notification_preferences(payload: NotificationPreferences):
     return payload
 
 
-@router.post("/notifications/preferences/test", response_model=dict)
+@router.post("/notifications/preferences/test", response_model=dict, dependencies=[Depends(require_admin_auth)])
 async def test_notification_preferences(payload: NotificationPreferences):
     if not settings.NOTIFICATION_SECRET:
         raise HTTPException(
@@ -700,32 +701,20 @@ async def test_notification_preferences(payload: NotificationPreferences):
     return result
 
 
-@router.get("/notifications/preferences", response_model=NotificationPreferences)
+@router.get("/notifications/preferences", response_model=NotificationPreferences, dependencies=[Depends(require_api_auth)])
 async def get_notification_preferences():
     return _notification_prefs_store.load()
 
 
-@router.post("/notifications/ingest", response_model=dict)
+@router.post("/notifications/ingest", response_model=dict, dependencies=[Depends(require_notification_secret)])
 async def ingest_notification_event(
     payload: IngestCheckEvent,
-    x_notification_secret: Optional[str] = Header(None, alias="X-Notification-Secret"),
 ):
     """Accept an authenticated check event from GitHub Actions.
 
     The caller must present `X-Notification-Secret` matching `NOTIFICATION_SECRET`.
     Duplicate events are ignored idempotently via the event_id hash.
     """
-    if not settings.NOTIFICATION_SECRET:
-        raise HTTPException(
-            status_code=503,
-            detail="Notifications are unavailable: NOTIFICATION_SECRET is not configured.",
-        )
-
-    # Validate authentication using constant-time comparison.
-    header_secret = x_notification_secret or ""
-    if not _constant_time_compare(header_secret, settings.NOTIFICATION_SECRET):
-        raise HTTPException(status_code=401, detail="Missing or invalid notification secret.")
-
     dispatcher = _notification_dispatcher()
     delivery = await dispatcher.store_event(
         service=payload.service,

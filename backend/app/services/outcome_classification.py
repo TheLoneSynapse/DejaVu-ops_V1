@@ -44,13 +44,13 @@ RECOVERY_PATTERNS: List[str] = [
     r"\ball systems nominal\b",
     r"\bback to normal\b",
     r"\bincident resolved\b",
-    r"\bstabliz(?:ed|ing)\b",
+    r"\bstabiliz(?:ed|ing)\b",
 ]
 
 # Recovery words that are actually denied.
 NEGATED_RECOVERY_PATTERNS: List[str] = [
     r"\b(?:has|have|had)\s+not\s+(?:yet\s+)?(?:really\s+)?"
-    r"(?:recovered|stabilized|stabilised|stabilised|improved|resolved|returned)\b",
+    r"(?:recovered|stabilized|stabilised|improved|resolved|returned)\b",
     r"\b(?:is|are|was|were)\s+not\s+(?:yet\s+)?(?:recovering|stabilizing|stabilising|improving)\b",
     r"\bnot\s+(?:yet\s+)?back to (?:normal|baseline)\b",
     r"\bnever\s+(?:recovered|stabilized|stabilised|returned to normal)\b",

@@ -24,7 +24,7 @@ def test_hindsight_local_fallback_retain_recall_reflect(monkeypatch):
             event_type="outcome",
             content="Restarting checkout-api during PostgreSQL pool exhaustion triggered a retry storm",
             actor="sarah",
-            source="slack",
+            source="slack", service="checkout-api", environment="prod",
         )
         assert retain_res["retained"] is True
         assert retain_res["mode"] == "local-fallback"
@@ -39,13 +39,13 @@ def test_hindsight_local_fallback_retain_recall_reflect(monkeypatch):
         )
 
         recalled = await service.recall_for_action(
-            "Restarting checkout-api for PostgreSQL pool exhaustion"
+            "Restarting checkout-api for PostgreSQL pool exhaustion", service="checkout-api", environment="prod"
         )
         assert len(recalled) >= 1
         assert any("PostgreSQL" in item["text"] for item in recalled)
 
         reflected = await service.reflect_on_incident(
-            "Should we restart checkout-api during PostgreSQL pool exhaustion?"
+            "Should we restart checkout-api during PostgreSQL pool exhaustion?", service="checkout-api", environment="prod"
         )
         assert reflected["source"] == "local-fallback"
         assert reflected["memories_used"] >= 1
@@ -103,7 +103,7 @@ def test_hindsight_cloud_client_calls_aretain_arecall_areflect(monkeypatch):
         assert recalled[0]["source"] == "hindsight"
         mock_client.arecall.assert_awaited_once()
 
-        reflected = await service.reflect_on_incident("How to safely deploy checkout-api?")
+        reflected = await service.reflect_on_incident("How to safely deploy checkout-api?", service="checkout-api", environment="prod")
         assert reflected["source"] == "hindsight"
         assert "DB_POOL_SIZE" in reflected["answer"]
         mock_client.areflect.assert_awaited_once()
@@ -113,9 +113,12 @@ def test_hindsight_cloud_client_calls_aretain_arecall_areflect(monkeypatch):
 
 def test_hindsight_api_routes_and_health(monkeypatch):
     monkeypatch.setattr(settings, "HINDSIGHT_BASE_URL", "")
+    monkeypatch.setattr(settings, "API_ACCESS_TOKEN", "synthetic-api-token")
+    monkeypatch.setattr(settings, "ADMIN_API_TOKEN", "synthetic-admin-token")
+    monkeypatch.setattr(settings, "OPERATOR_MEMORY_SCOPES", ["checkout-api/prod"])
     test_app = FastAPI()
     test_app.include_router(hindsight_router)
-    client = TestClient(test_app)
+    client = TestClient(test_app, headers={"Authorization": "Bearer synthetic-api-token"})
 
     status = client.get("/api/hindsight/status")
     assert status.status_code == 200
@@ -128,20 +131,21 @@ def test_hindsight_api_routes_and_health(monkeypatch):
             "service": "checkout-api",
             "environment": "prod",
         },
+        headers={"X-Admin-Token": "synthetic-admin-token"},
     )
     assert retained.status_code == 200
     assert retained.json()["retained"] is True
 
     recalled = client.post(
         "/api/hindsight/recall",
-        json={"query": "checkout-api DB_POOL_SIZE 15", "limit": 3},
+        json={"query": "checkout-api DB_POOL_SIZE 15", "limit": 3, "service": "checkout-api", "environment": "prod"},
     )
     assert recalled.status_code == 200
     assert recalled.json()["count"] >= 1
 
     reflected = client.post(
         "/api/hindsight/reflect",
-        json={"query": "What happened with DB_POOL_SIZE on checkout-api?"},
+        json={"query": "What happened with DB_POOL_SIZE on checkout-api?", "service": "checkout-api", "environment": "prod"},
     )
     assert reflected.status_code == 200
     assert "DB_POOL_SIZE" in reflected.json()["answer"]

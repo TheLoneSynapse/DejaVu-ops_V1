@@ -1,18 +1,24 @@
 services:
   backend:
     build:
-      context: ../backend
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: backend/Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     env_file:
       - ../backend/.env
     volumes:
-      - ../backend:/repo/backend
-      - ../.dejavu:/repo/.dejavu
-      - ../demo:/repo/demo
-      - ../deploy:/repo/deploy
-      - ../tools:/repo/tools
+      - backend-state:/var/lib/dejavu
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: "1.0"
+    stop_grace_period: 15s
     restart: unless-stopped
 
   frontend:
@@ -20,7 +26,22 @@ services:
       context: ../frontend
       dockerfile: Dockerfile
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+      - /var/cache/nginx:size=32m
+      - /var/run:size=8m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "0.5"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  backend-state:

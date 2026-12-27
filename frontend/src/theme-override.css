@@ -875,3 +875,59 @@ option {
 .rv-card {
   margin-bottom: 14px !important;
 }
+
+/* ── Dark Input Consistency (incl. Experience Review Key) ── */
+input[type="password"],
+.detail-sidebar input,
+.review-form input,
+.advisor-controls input {
+  background: #141418 !important;
+  color: #fafafa !important;
+  border: 1px solid #2e2e36 !important;
+  color-scheme: dark;
+}
+
+input[type="password"]::placeholder,
+.detail-sidebar input::placeholder {
+  color: #71717a !important;
+}
+
+/* ── Responsive Mobile Header (prevents nav clipping under Hindsight bar) ── */
+@media (max-width: 768px) {
+  .chassis-top {
+    height: auto !important;
+    min-height: 52px !important;
+    padding: 10px 12px !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .chassis-switch {
+    order: 3 !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    flex-wrap: nowrap !important;
+    justify-content: flex-start !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .switch-btn {
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .chassis-status {
+    border-left: none !important;
+    padding-left: 0 !important;
+    margin-left: auto !important;
+  }
+
+  .hs-bar {
+    padding: 8px 12px !important;
+  }
+
+  .hs-bar-row {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+}

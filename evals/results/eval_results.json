@@ -1,0 +1,100 @@
+{
+  "generated_at": "2026-12-27T00:00:00+00:00",
+  "offline_only": true,
+  "external_inference_used": false,
+  "splits": {
+    "development": {
+      "dataset_id": "dejavu-ops-eval-dev-v1",
+      "corpus_size": 8,
+      "query_count": 8,
+      "baseline": {
+        "mode": "baseline-keyword-unscoped",
+        "query_count": 8,
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.5208,
+        "recall_at_1": 1.0,
+        "recall_at_3": 1.0,
+        "mrr": 1.0,
+        "cross_env_leakage_count": 3,
+        "cross_service_leakage_count": 4,
+        "abstention_correct": 1,
+        "abstention_total": 1,
+        "abstention_accuracy": 1.0,
+        "avg_latency_ms": 0.279,
+        "p95_latency_ms": 0.583
+      },
+      "adaptive_offline": {
+        "mode": "adaptive-offline",
+        "query_count": 8,
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.8542,
+        "recall_at_1": 1.0,
+        "recall_at_3": 1.0,
+        "mrr": 1.0,
+        "cross_env_leakage_count": 0,
+        "cross_service_leakage_count": 0,
+        "abstention_correct": 1,
+        "abstention_total": 1,
+        "abstention_accuracy": 1.0,
+        "avg_latency_ms": 1.107,
+        "p95_latency_ms": 1.938
+      }
+    },
+    "held_out": {
+      "dataset_id": "dejavu-ops-eval-heldout-v1",
+      "corpus_size": 8,
+      "query_count": 10,
+      "baseline": {
+        "mode": "baseline-keyword-unscoped",
+        "query_count": 10,
+        "precision_at_1": 0.9,
+        "precision_at_3": 0.45,
+        "recall_at_1": 0.9,
+        "recall_at_3": 0.9,
+        "mrr": 0.9,
+        "cross_env_leakage_count": 5,
+        "cross_service_leakage_count": 12,
+        "abstention_correct": 1,
+        "abstention_total": 2,
+        "abstention_accuracy": 0.5,
+        "avg_latency_ms": 0.151,
+        "p95_latency_ms": 0.237
+      },
+      "adaptive_offline": {
+        "mode": "adaptive-offline",
+        "query_count": 10,
+        "precision_at_1": 1.0,
+        "precision_at_3": 0.95,
+        "recall_at_1": 1.0,
+        "recall_at_3": 1.0,
+        "mrr": 1.0,
+        "cross_env_leakage_count": 0,
+        "cross_service_leakage_count": 0,
+        "abstention_correct": 2,
+        "abstention_total": 2,
+        "abstention_accuracy": 1.0,
+        "avg_latency_ms": 0.322,
+        "p95_latency_ms": 0.697
+      }
+    }
+  },
+  "feedback_rank_shift_test": {
+    "before_order": [
+      "dev-inc-01",
+      "dev-inc-08",
+      "dev-inc-02"
+    ],
+    "after_feedback_order": [
+      "dev-inc-08",
+      "dev-inc-01",
+      "dev-inc-02"
+    ],
+    "after_revert_order": [
+      "dev-inc-01",
+      "dev-inc-08",
+      "dev-inc-02"
+    ],
+    "ranking_shifted": true,
+    "revert_restored_exact_order": true
+  }
+}

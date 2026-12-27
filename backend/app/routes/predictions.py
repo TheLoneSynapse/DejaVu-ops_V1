@@ -1,24 +1,25 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional
 from uuid import UUID
 import logging
 
+from ..security import require_api_auth
 from ..models.prediction import Prediction, PredictionOutcome, PredictionUpdate
-from ..services.incident_memory import IncidentMemory
-from ..services.gemini_service import GeminiService
-from ..services.cascade_prediction import CascadePredictionService
+from ..services import local_incidents, runtime
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/predictions", tags=["predictions"])
+router = APIRouter(prefix="/api/predictions", tags=["predictions"], dependencies=[Depends(require_api_auth)])
 
-memory = IncidentMemory()
-gemini = GeminiService()
-prediction_service = CascadePredictionService(memory, gemini)
+memory = runtime.get_memory()
+gemini = runtime.get_gemini()
+prediction_service = runtime.get_prediction_service()
 
 
 @router.get("/incident/{incident_id}", response_model=List[Prediction])
 async def get_predictions_for_incident(incident_id: UUID):
+    if local_incidents.offline_incidents() and getattr(memory, "_client", False) is None:
+        return []
     return await prediction_service.get_predictions(incident_id)
 
 
@@ -55,5 +56,5 @@ async def generate_prediction(incident_id: UUID):
         saved = await prediction_service._store_and_broadcast(incident_id, prediction)
         return saved.model_dump(mode="json")
     except Exception as e:
-        logger.error(f"Generate prediction failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error("Generate prediction failed: %s", e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to generate prediction.")

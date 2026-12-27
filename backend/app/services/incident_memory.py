@@ -15,9 +15,18 @@ logger = logging.getLogger(__name__)
 
 class IncidentMemory:
     def __init__(self):
-        self.client: Client = create_client(
-            settings.SUPABASE_URL, settings.SUPABASE_KEY
-        )
+        self._client: Optional[Client] = None
+
+    @property
+    def client(self) -> Client:
+        if self._client is None:
+            key = settings.SUPABASE_SERVICE_KEY or settings.SUPABASE_KEY
+            self._client = create_client(settings.SUPABASE_URL, key)
+        return self._client
+
+    @client.setter
+    def client(self, value: Client) -> None:
+        self._client = value
 
     async def create_incident(self, incident: IncidentCreate) -> Incident:
         data = {
@@ -220,15 +229,17 @@ class IncidentMemory:
         event_type: Optional[EventType] = None,
         threshold: float = 0.85,
         limit: int = 5,
+        *, incident_id: UUID,
     ) -> List[Dict]:
         payload = {
+            "source_incident": str(incident_id),
             "query_embedding": self._format_embedding(embedding),
             "match_threshold": threshold,
             "match_count": limit,
             "filter_type": event_type.value if event_type else None,
         }
         try:
-            query = self.client.rpc("search_similar_events", payload)
+            query = self.client.rpc("search_scoped_similar_events", payload)
             result = query.execute()
             return result.data if result.data else []
         except Exception as e:
@@ -238,7 +249,7 @@ class IncidentMemory:
 
             adjusted = self._normalize_embedding_to_dimension(embedding, expected_dim)
             payload["query_embedding"] = self._format_embedding(adjusted, expected_dim)
-            query = self.client.rpc("search_similar_events", payload)
+            query = self.client.rpc("search_scoped_similar_events", payload)
             result = query.execute()
             return result.data if result.data else []
 

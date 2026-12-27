@@ -572,14 +572,14 @@ function ExperienceDetail({ experience, onBack, onCopyLink, onCreateDraft, draft
               </div>
             )}
             <div className="confidence-meter">
-              <span>Root cause confidence:</span>
-              <div className="confidence-bar">
-                <div
-                  className="confidence-fill"
-                  style={{ width: `${(experience.root_cause_confidence || 0.5) * 100}%` }}
-                />
-              </div>
-              <span>{Math.round((experience.root_cause_confidence || 0.5) * 100)}%</span>
+              <span>Evidence status:</span>
+              <span className="font-mono text-xs">
+                {experience.verification_status === 'verified'
+                  ? 'Verified fact (supporting evidence attached)'
+                  : experience.verification_status === 'synthetic'
+                    ? 'Synthetic demonstration record'
+                    : 'Hypothesis / unverified — review before relying'}
+              </span>
             </div>
           </div>
 

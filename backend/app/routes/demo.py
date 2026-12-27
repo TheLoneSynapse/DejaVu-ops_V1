@@ -1,26 +1,27 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from uuid import uuid4
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import asyncio
 import logging
 
-from ..services.incident_memory import IncidentMemory
-from ..services.event_pipeline import EventPipeline
-from ..services.cascade_prediction import CascadePredictionService
-from ..services.embedding_service import EmbeddingService
-from ..services.gemini_service import GeminiService
+from ..security import require_api_auth, require_demo_enabled
+from ..services import runtime
 from ..models.incident import IncidentCreate, IncidentStatus
 from ..models.event import EventType, EventSource
 from ..websocket.manager import ws_manager
 
-router = APIRouter(prefix="/api/demo", tags=["demo"])
+router = APIRouter(
+    prefix="/api/demo",
+    tags=["demo"],
+    dependencies=[Depends(require_api_auth), Depends(require_demo_enabled)],
+)
 logger = logging.getLogger(__name__)
 
-memory = IncidentMemory()
-pipeline = EventPipeline()
-gemini = GeminiService()
-embedding = EmbeddingService()
-prediction_service = CascadePredictionService(memory, gemini)
+memory = runtime.get_memory()
+pipeline = runtime.get_pipeline()
+gemini = runtime.get_gemini()
+embedding = pipeline.embedding
+prediction_service = runtime.get_prediction_service()
 
 # Keeps the background scenario task alive for the lifetime of the process.
 _scenario_tasks = set()
@@ -68,10 +69,9 @@ async def seed_demo_data():
             actor=msg["actor"],
         )
 
-    from datetime import datetime
     await memory.update_incident(
         incident_id,
-        {"status": IncidentStatus.RESOLVED, "resolved_at": datetime.utcnow().isoformat()},
+        {"status": IncidentStatus.RESOLVED, "resolved_at": datetime.now(timezone.utc).isoformat()},
     )
 
     return {
@@ -170,7 +170,7 @@ async def dejavu_scenario():
         historical.id,
         {
             "status": IncidentStatus.RESOLVED,
-            "resolved_at": datetime.utcnow().isoformat(),
+            "resolved_at": datetime.now(timezone.utc).isoformat(),
         },
     )
 
@@ -232,11 +232,14 @@ async def replay_demo():
     incident_id = incident.id
 
     await pipeline.start_predictions(incident_id)
-    asyncio.create_task(_replay_events(incident_id))
+    task = asyncio.create_task(_replay_events(incident_id))
+    _scenario_tasks.add(task)
+    task.add_done_callback(_scenario_tasks.discard)
 
     return {
         "incident_id": str(incident_id),
-        "message": "Demo replay started. Events will stream in real-time.",
+        "is_synthetic": True,
+        "message": "Synthetic demo replay started. Events will stream in real-time.",
     }
 
 
@@ -265,7 +268,7 @@ async def _replay_events(incident_id):
             await asyncio.sleep(1.5)
             prediction = Prediction(
                 incident_id=incident_id,
-                predicted_failure=FAKE_PREDICTION["prediction"],
+                predicted_failure=f"[SYNTHETIC DEMO] {FAKE_PREDICTION['prediction']}",
                 confidence=FAKE_PREDICTION["confidence"],
                 time_to_failure_minutes=FAKE_PREDICTION["time_to_failure_minutes"],
                 causal_chain=[CausalChainItem(**item) for item in FAKE_PREDICTION["causal_chain"]],
@@ -284,12 +287,13 @@ async def _replay_events(incident_id):
                     "causal_chain": [item.model_dump() for item in saved.causal_chain],
                     "suggested_action": saved.suggested_action,
                     "outcome": None,
+                    "is_synthetic": True,
                 },
             )
 
     await asyncio.sleep(3)
     await memory.update_incident(
         incident_id,
-        {"status": IncidentStatus.RESOLVED, "resolved_at": datetime.utcnow().isoformat()},
+        {"status": IncidentStatus.RESOLVED, "resolved_at": datetime.now(timezone.utc).isoformat()},
     )
     await ws_manager.send_status_update(str(incident_id), "resolved")

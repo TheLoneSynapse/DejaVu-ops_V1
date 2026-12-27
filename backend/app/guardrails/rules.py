@@ -16,7 +16,48 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 SCHEMA_VERSION = 1
 SUPPORTED_CLASS = "k8s-deployment-db-pool"
-FILENAME_RE = re.compile(r"^(?P<rule_id>[a-z0-9][a-z0-9-]*)\.v(?P<version>\d+)\.json$")
+RULE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+FILENAME_RE = re.compile(r"^(?P<rule_id>[a-z0-9][a-z0-9-]{0,63})\.v(?P<version>\d+)\.json$")
+
+
+def is_valid_rule_id(rule_id: object) -> bool:
+    """Strict allowlist preventing path traversal, absolute paths, and separators."""
+    return isinstance(rule_id, str) and bool(RULE_ID_RE.fullmatch(rule_id))
+
+
+def _is_valid_version(version: object) -> bool:
+    return isinstance(version, int) and not isinstance(version, bool) and version >= 1
+
+
+def _resolve_contained_rule_path(directory: Path, rule_id: str, version: int) -> Path:
+    """Resolve `<directory>/<rule_id>.v<version>.json` and reject traversal/symlink escapes."""
+    if not is_valid_rule_id(rule_id):
+        raise RuleError(
+            "Invalid rule_id: must match ^[a-z0-9][a-z0-9-]{0,63}$ (lowercase alphanumeric and hyphens only)."
+        )
+    if not _is_valid_version(version):
+        raise RuleError("Invalid version: must be a positive integer.")
+
+    base_dir = Path(directory)
+    if base_dir.is_symlink():
+        raise RuleError("Refusing to write inside a symlinked rule directory.")
+    base_resolved = base_dir.resolve()
+    filename = f"{rule_id}.v{version}.json"
+    candidate = base_dir / filename
+
+    if candidate.is_symlink():
+        raise RuleError(f"Refusing to write to symlinked rule path {filename!r}.")
+
+    # Resolve parent and full target path strictly inside the rule directory.
+    resolved = candidate.resolve(strict=False)
+    try:
+        resolved.relative_to(base_resolved)
+    except ValueError as exc:
+        raise RuleError(f"Rule path escapes target directory: {filename!r}.") from exc
+
+    if resolved.parent != base_resolved or resolved.name != filename:
+        raise RuleError(f"Rule path is not directly inside target directory: {filename!r}.")
+    return resolved
 
 
 class RuleError(Exception):
@@ -66,8 +107,12 @@ def validate_rule(rule: dict) -> List[dict]:
         return problems
 
     require(rule.get("schema_version") == SCHEMA_VERSION, "schema", f"schema_version must be {SCHEMA_VERSION}")
-    require(bool(rule.get("rule_id")), "rule-id", "rule_id is required")
-    require(isinstance(rule.get("version"), int) and rule.get("version", 0) >= 1, "version", "version must be an integer >= 1")
+    require(
+        is_valid_rule_id(rule.get("rule_id")),
+        "rule-id",
+        "rule_id must match ^[a-z0-9][a-z0-9-]{0,63}$ (lowercase alphanumeric and hyphens only)",
+    )
+    require(_is_valid_version(rule.get("version")), "version", "version must be an integer >= 1")
     require(rule.get("class") == SUPPORTED_CLASS, "class", f"class must be {SUPPORTED_CLASS!r}")
 
     incident = rule.get("incident") or {}
@@ -128,6 +173,9 @@ def load_rules(directory: Optional[Path] = None) -> Tuple[List[LoadedRule], List
         return rules, []
 
     for path in sorted(directory.glob("*.json")):
+        if path.is_symlink():
+            issues.append({"code": "rule-symlink", "message": f"{path.name}: refusing to load symlinked rule file"})
+            continue
         match = FILENAME_RE.match(path.name)
         try:
             rule = json.loads(path.read_text(encoding="utf-8"))
@@ -286,9 +334,10 @@ def save_rule(
     if blocking:
         raise RuleError("; ".join(p["message"] for p in blocking))
     directory = Path(directory) if directory else default_rule_dir()
+    if directory.is_symlink():
+        raise RuleError("Refusing to write inside a symlinked rule directory.")
     directory.mkdir(parents=True, exist_ok=True)
-    filename = f"{rule['rule_id']}.v{rule['version']}.json"
-    path = directory / filename
+    path = _resolve_contained_rule_path(directory, rule["rule_id"], rule["version"])
     if path.exists() and not allow_overwrite:
         raise RuleError(f"{path.name} already exists; bump the rule version instead of overwriting history")
     path.write_text(json.dumps(rule, indent=2, sort_keys=False) + "\n", encoding="utf-8")

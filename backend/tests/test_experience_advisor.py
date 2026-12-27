@@ -29,6 +29,7 @@ def setup(monkeypatch):
     for name in ("SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SERVICE_KEY", "GEMINI_API_KEY", "SLACK_BOT_TOKEN"):
         monkeypatch.setattr(settings, name, "")
     monkeypatch.setattr(settings, "EXPERIENCE_REVIEW_SECRET", "synthetic-review-key")
+    monkeypatch.setattr(settings, "API_ACCESS_TOKEN", "synthetic-api-token")
     library = ExperienceLibrary()
     advisor = ExperienceAdvisor(library)
     monkeypatch.setattr(experiences, "_library", library)
@@ -40,7 +41,7 @@ def setup(monkeypatch):
     exp = asyncio.run(library.create_experience(ExperienceCreate(**lesson)))
     app = FastAPI()
     app.include_router(experiences.router)
-    with TestClient(app) as client:
+    with TestClient(app, headers={"Authorization": "Bearer synthetic-api-token"}) as client:
         yield client, advisor, exp
 
 

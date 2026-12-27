@@ -33,6 +33,8 @@ def client(monkeypatch, tmp_path):
     for field in ("SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SERVICE_KEY", "SLACK_BOT_TOKEN"):
         monkeypatch.setattr(settings, field, "")
     monkeypatch.setattr(settings, "NOTIFICATION_SECRET", "synthetic-review-secret")
+    monkeypatch.setattr(settings, "API_ACCESS_TOKEN", "synthetic-api-token")
+    monkeypatch.setattr(settings, "ADMIN_API_TOKEN", "synthetic-admin-token")
     monkeypatch.setattr(experiences, "_library", ExperienceLibrary())
     monkeypatch.setattr(experiences, "_seed_done", False)
     monkeypatch.setenv("DEJAVU_DRAFT_DIR", str(tmp_path / "drafts"))
@@ -40,7 +42,7 @@ def client(monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(experiences.router)
     app.include_router(guardrails.router)
-    with TestClient(app) as http:
+    with TestClient(app, headers={"Authorization": "Bearer synthetic-api-token"}) as http:
         yield http
 
 
@@ -102,12 +104,14 @@ def test_draft_is_saved_readable_versioned_and_cannot_be_adopted_without_allocat
     stored = client.get(f"/api/guardrails/rules/{rule['rule_id']}?source=drafts")
     assert stored.status_code == 200
     assert any(issue["code"] == "allocation" for issue in stored.json()["issues"])
-    assert client.post("/api/guardrails/rules/adopt", json={"rule": rule, "reviewed_by": ["synthetic-reviewer"]}).status_code == 422
+    assert client.post("/api/guardrails/rules/adopt", json={"rule": rule, "reviewed_by": ["synthetic-reviewer"]},
+                       headers={"X-Admin-Token": "synthetic-admin-token"}).status_code == 422
     second = client.post(url, json={}).json()["draft_rule"]
     assert second["version"] == rule["version"] + 1
     # Explicit reviewer evidence completes the draft; no number is invented.
     rule["allocation"] = {"connections": 160, "source": "Synthetic verified reservation", "unit": "connections"}
-    adopted = client.post("/api/guardrails/rules/adopt", json={"rule": rule, "reviewed_by": ["synthetic-reviewer"]})
+    adopted = client.post("/api/guardrails/rules/adopt", json={"rule": rule, "reviewed_by": ["synthetic-reviewer"]},
+                          headers={"X-Admin-Token": "synthetic-admin-token"})
     assert adopted.status_code == 200, adopted.text
 
 

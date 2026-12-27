@@ -16,6 +16,8 @@ from ..websocket.manager import ws_manager
 from ..config import settings
 from slack_sdk import WebClient
 
+from .redaction import redact_model_input
+
 logger = logging.getLogger(__name__)
 
 
@@ -41,6 +43,7 @@ class EventPipeline:
         actor: Optional[str] = None,
     ) -> dict:
         try:
+            content = redact_model_input(content)
             extractions = await self.gemini.extract_events_from_text(content, source.value)
 
             if not extractions:
@@ -102,7 +105,14 @@ class EventPipeline:
 
         except Exception as e:
             logger.error(f"Text event processing failed: {e}", exc_info=True)
-            return {"events": [], "warnings": [], "co_responder": None}
+            return {
+                "events": [],
+                "warnings": [],
+                "co_responder": None,
+                "experience_warnings": [],
+                "hindsight_memories": [],
+                "error": "Event processing failed.",
+            }
 
     async def process_event(
         self,
@@ -120,6 +130,7 @@ class EventPipeline:
         prediction side effects run exactly as they do for ingested text.
         """
         try:
+            content = redact_model_input(content)
             events = []
             warnings = []
             experience_warnings = []
@@ -171,7 +182,14 @@ class EventPipeline:
 
         except Exception as e:
             logger.error(f"Explicit event processing failed: {e}", exc_info=True)
-            return {"events": [], "warnings": [], "co_responder": None}
+            return {
+                "events": [],
+                "warnings": [],
+                "co_responder": None,
+                "experience_warnings": [],
+                "hindsight_memories": [],
+                "error": "Event processing failed.",
+            }
 
     async def process_image_event(
         self,
@@ -211,21 +229,48 @@ class EventPipeline:
         )
         return {**result, "error": None}
 
+    async def _incident_scope(self, incident_id: UUID) -> tuple[Optional[str], Optional[str]]:
+        try:
+            from ..routes.experiences import _get_advisor
+            advisor = await _get_advisor()
+            ctx = await advisor.context(incident_id)
+            svc = (ctx.get("service") or "").strip().lower() or None
+            env = (ctx.get("environment") or "").strip().lower() or None
+            return svc, env
+        except Exception:
+            return None, None
+
     async def _retain_in_hindsight(self, incident_id: UUID, event) -> None:
         try:
+            from .privacy_pipeline import _credential_redactions
+            safe_content, _ = _credential_redactions(event.content or "")
+            service, environment = await self._incident_scope(incident_id)
             await self.hindsight.retain_event(
                 incident_id=str(incident_id),
                 event_type=getattr(event.type, "value", str(event.type)),
-                content=event.content,
+                content=safe_content,
                 actor=event.actor,
                 source=getattr(event.source, "value", str(event.source)),
+                service=service,
+                environment=environment,
             )
         except Exception as exc:
             logger.warning("Hindsight event retain failed: %s", exc)
 
     async def _recall_from_hindsight(self, incident_id: UUID, event) -> list:
         try:
-            memories = await self.hindsight.recall_for_action(event.content, limit=3)
+            from .privacy_pipeline import _credential_redactions
+            service, environment = await self._incident_scope(incident_id)
+            if not (service and environment):
+                # Refuse unscoped cross-service/cross-environment recall.
+                return []
+            safe_query, _ = _credential_redactions(event.content or "")
+            memories = await self.hindsight.recall_for_action(
+                safe_query,
+                service=service,
+                environment=environment,
+                limit=3,
+            )
             if memories:
                 await ws_manager.broadcast_to_incident(
                     str(incident_id),
@@ -233,7 +278,7 @@ class EventPipeline:
                         "type": "hindsight_recall",
                         "data": {
                             "incident_id": str(incident_id),
-                            "action": event.content,
+                            "action": safe_query,
                             "memories": memories,
                         },
                     },

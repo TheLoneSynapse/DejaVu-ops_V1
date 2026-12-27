@@ -8,13 +8,14 @@ import pytest
 # Clear integration configuration before application modules are collected.
 for name in (
     "SUPABASE_URL", "SUPABASE_KEY", "SUPABASE_SERVICE_KEY", "GEMINI_API_KEY",
-    "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "SLACK_SIGNING_SECRET", "LOBSTER_TRAP_BASE_URL",
+    "HINDSIGHT_BASE_URL", "OLLAMA_BASE_URL", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "SLACK_SIGNING_SECRET", "LOBSTER_TRAP_BASE_URL",
 ):
     os.environ[name] = ""
 
 
 @pytest.fixture(autouse=True)
-def offline_integrations(monkeypatch):
+def offline_integrations(monkeypatch, tmp_path):
+    monkeypatch.setenv("DEJAVU_STATE_DIR", str(tmp_path / "state"))
     def blocked(*args, **kwargs):
         raise RuntimeError("External networking is disabled in repository tests")
 

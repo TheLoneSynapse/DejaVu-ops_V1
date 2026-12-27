@@ -3,10 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import asyncio
 import logging
-import threading
+import fcntl
+import os
 
 from .config import settings
-from .routes import incidents, events, postmortems, websocket, demo, predictions, guardrails, experiences, hindsight
+from .routes import incidents, events, postmortems, websocket, demo, predictions, guardrails, experiences, hindsight, intelligence
 from .guardrails.notifications import NotificationDispatcher, DeliveryState
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -55,6 +56,21 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    lock_path = intelligence.state_path("DEJAVU_WORKER_LOCK_PATH", "backend.worker.lock")
+    if lock_path is None:
+        raise RuntimeError("Backend requires a single-worker lock file.")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Another backend process already owns this state directory.") from exc
+        async with _run_backend(app):
+            yield
+
+
+@asynccontextmanager
+async def _run_backend(app: FastAPI):
     logger.info("Starting DejaVu Ops...")
 
     # Create notification stores (Supabase-backed when configured)
@@ -132,8 +148,15 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "X-API-Key",
+        "X-Admin-Token",
+        "X-Experience-Review-Key",
+        "X-Notification-Secret",
+    ],
 )
 
 app.include_router(incidents.router)
@@ -145,6 +168,7 @@ app.include_router(websocket.router)
 app.include_router(demo.router)
 app.include_router(experiences.router)
 app.include_router(hindsight.router)
+app.include_router(intelligence.router)
 
 
 @app.get("/health", summary="Liveness and integration readiness (no secrets)")

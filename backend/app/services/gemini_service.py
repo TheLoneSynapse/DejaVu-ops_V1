@@ -1,14 +1,18 @@
 import asyncio
-import google.generativeai as genai
 from typing import List, Dict, Optional, Any
 import json
 import logging
 import re
 
-import httpx
-
 from ..config import DEFAULT_GEMINI_MODEL, settings
 from ..models.event import GeminiExtraction, EventType
+from .ai_provider import (
+    AIProvider,
+    ProviderPolicyDeniedError,
+    build_default_provider,
+)
+
+from .redaction import redact_model_input
 
 logger = logging.getLogger(__name__)
 
@@ -25,26 +29,16 @@ class LobsterTrapDenied(Exception):
 
 
 class GeminiService:
-    def __init__(self):
+    def __init__(self, provider: Optional[AIProvider] = None):
         raw_lt = (settings.LOBSTER_TRAP_BASE_URL or "").strip()
         self._lt_base = raw_lt.rstrip("/")
         self._use_lt = bool(self._lt_base)
         self._quota_warning_logged = False
-
+        self.provider: AIProvider = provider or build_default_provider()
+        self.text_model = None
+        self.vision_model = None
         if self._use_lt:
-            self.text_model = None
-            self.vision_model = None
             logger.info("LLM traffic routed through Lobster Trap (%s)", self._lt_base)
-        else:
-            genai.configure(api_key=settings.GEMINI_API_KEY, transport="rest")
-            self.text_model = self._init_model(settings.GEMINI_MODEL)
-            self.vision_model = self._init_model(settings.GEMINI_VISION_MODEL)
-
-    def _init_model(self, model_name: str):
-        try:
-            return genai.GenerativeModel(model_name)
-        except Exception:
-            return genai.GenerativeModel(DEFAULT_GEMINI_MODEL)
 
     def _log_lobstertrap_metadata(self, lt: Optional[Dict[str, Any]]) -> None:
         if not lt:
@@ -59,62 +53,17 @@ class GeminiService:
             ingress.get("mismatches"),
         )
 
-    async def _lt_chat(self, messages: list, model: str, declared_intent: str) -> str:
-        url = f"{self._lt_base}/chat/completions"
-        payload: Dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "_lobstertrap": {
-                "declared_intent": declared_intent,
-                "agent_id": LT_AGENT_ID,
-            },
-        }
-        headers = {
-            "Authorization": f"Bearer {settings.GEMINI_API_KEY}",
-            "Content-Type": "application/json",
-        }
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=30.0)) as client:
-            resp = await client.post(url, json=payload, headers=headers)
-        if resp.status_code >= 400:
-            logger.error(
-                "Lobster Trap / LLM HTTP %s: %s",
-                resp.status_code,
-                (resp.text or "")[:800],
-            )
-            raise RuntimeError(f"Lobster Trap upstream HTTP {resp.status_code}")
-
-        data = resp.json()
-        self._log_lobstertrap_metadata(data.get("_lobstertrap"))
-        lt = data.get("_lobstertrap") or {}
-        verdict = lt.get("verdict")
-        if verdict and verdict != "ALLOW":
-            msg = ""
-            try:
-                ch0 = data["choices"][0]
-                msg = (ch0.get("message") or {}).get("content") or ""
-            except (KeyError, IndexError, TypeError):
-                pass
-            raise LobsterTrapDenied(msg or "[LOBSTER TRAP] Request blocked by policy.", lt)
-
-        try:
-            content = data["choices"][0]["message"]["content"]
-        except (KeyError, IndexError, TypeError) as e:
-            logger.error("Invalid chat completion payload: %r", data)
-            raise RuntimeError("Invalid chat completion response") from e
-        return (content or "").strip()
-
     async def _complete_text(self, prompt: str, declared_intent: str) -> str:
-        if self._use_lt:
-            return await self._lt_chat(
-                [{"role": "user", "content": prompt}],
-                settings.GEMINI_MODEL,
-                declared_intent,
+        try:
+            result = await self.provider.complete_text(
+                redact_model_input(prompt),
+                declared_intent=declared_intent,
+                timeout_seconds=30.0,
             )
-        response = await asyncio.to_thread(
-            self.text_model.generate_content, prompt,
-            request_options={"timeout": 30, "retry": None},
-        )
-        return (response.text or "").strip()
+            return (result.text or "").strip()
+        except ProviderPolicyDeniedError as exc:
+            self._log_lobstertrap_metadata(exc.metadata)
+            raise LobsterTrapDenied(exc.denied_message, exc.metadata) from exc
 
     async def extract_events_from_text(self, text: str, source: str = "slack") -> List[GeminiExtraction]:
         prompt = (
@@ -291,7 +240,9 @@ Be direct and helpful, not alarmist. Use technical language."""
             for e in events
         )
         warnings_text = "\n".join(
-            f"- WARNING: '{w['action']}' was flagged as similar to a past failed action (similarity: {w.get('similarity', 'high')})"
+            f"- WARNING: '{w.get('action') or w.get('action_content') or 'unknown action'}' "
+            f"was flagged as similar to a past failed action "
+            f"(similarity: {w.get('similarity', w.get('similarity_score', 'high'))})"
             for w in warnings
         ) if warnings else "No warnings were triggered during this incident."
 
@@ -543,26 +494,8 @@ Return ONLY JSON:
 
     def _harden_suggested_action(self, suggestion: str, events: List[Dict]) -> str:
         suggestion = (suggestion or "").strip()
-        merged = " ".join((e.get("content") or "").lower() for e in events[-30:])
-
-        generic_markers = [
-            "verify", "assess impact", "investigate further", "monitor closely",
-            "check system health", "immediately verify", "ensure stability",
-        ]
-        is_generic = (not suggestion) or any(marker in suggestion.lower() for marker in generic_markers)
-
-        if ("connection pool" in merged or "threads_connected" in merged or "db connection" in merged or "pool exhausted" in merged):
-            concrete = "Check DB pool now: SHOW STATUS LIKE 'Threads_connected'; if >85% of max_connections, identify leaking workers and restart payment pods after lowering pool_size (e.g. 20)."
-            return concrete if is_generic else suggestion
-
-        if "payment" in merged and ("500" in merged or "latency" in merged):
-            concrete = "Validate payment dependency health and rollback gate: run a canary transaction, check error-rate by endpoint, and rollback if 5xx stays >2% for 5 min."
-            return concrete if is_generic else suggestion
-
-        if "webhook" in merged or "stripe" in merged:
-            concrete = "Inspect webhook handler DB session cleanup path; run a burst test and confirm active DB sessions return to baseline within 60s."
-            return concrete if is_generic else suggestion
-
-        if is_generic:
-            return "Run a focused dependency check on the failing path (DB/cache/upstream), capture one concrete metric+threshold, and execute rollback if the threshold is breached for 5 minutes."
-        return suggestion
+        if suggestion:
+            return suggestion
+        # Never invent stack-specific database commands (e.g. MySQL syntax) when
+        # the model returned nothing usable; direct operators to verify manually.
+        return "Model suggestion unavailable — inspect the affected service metrics, logs, and recent deployments manually before acting."

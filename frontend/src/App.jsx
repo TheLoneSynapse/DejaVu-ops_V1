@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useCallback, useRef } from 'react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -7,17 +7,22 @@ import {
   Database, Plus, Sparkles, ArrowRight, TrendingUp, Shield, ShieldCheck, Users, Play,
   Terminal, Radio, Flame, Network, GitBranch, ArrowUp, BookOpen
 } from 'lucide-react';
-import { incidentService, eventService, postmortemService, demoService, predictionService, experienceService } from './services/api';
-import Experiences from './components/Experiences';
+import { incidentService, eventService, postmortemService, demoService, predictionService, experienceService, onApiStatusIssue } from './services/api';
+const Experiences = lazy(() => import('./components/Experiences'));
+const CausalGraph = lazy(() => import('./components/CausalGraph'));
+const RulesView = lazy(() => import('./components/RulesView'));
 import wsService from './services/websocket';
 import PredictionModal from './components/PredictionModal';
 import ScreenFlash from './components/ScreenFlash';
 import PipelineStrip from './components/PipelineStrip';
-import CausalGraph from './components/CausalGraph';
 import GuardrailCheck from './components/GuardrailCheck';
-import RulesView from './components/RulesView';
 import ExperienceAdvisor from './components/ExperienceAdvisor';
 import HindsightBar from './components/HindsightBar';
+import OperatorAuthBar from './components/OperatorAuthBar';
+import TimelineView from './components/TimelineView';
+import EmptyState from './components/EmptyState';
+import IncidentEvidence from './components/IncidentEvidence';
+import NewIncidentModal from './components/NewIncidentModal';
 
 const typeConfig = {
   action: { icon: Zap, color: '#60a5fa', glow: 'rgba(59,130,246,0.35)', label: 'Action' },
@@ -59,6 +64,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('timeline');
   // Three destinations: the deploy check opens first, the war room and rules are one click away.
   const [nav, setNav] = useState(() => new URLSearchParams(window.location.search).has('experience') ? 'experiences' : 'deploy');
+  const [authVersion, setAuthVersion] = useState(0);
   const [focusIncidentId, setFocusIncidentId] = useState(null);
   const [showNewModal, setShowNewModal] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -187,11 +193,40 @@ export default function App() {
     return () => { cancelled = true; clearInterval(interval); };
   }, [currentIncident?.id, mergePredictions]);
 
+  const appendUniqueEvents = useCallback((prev, incoming) => {
+    const list = Array.isArray(incoming) ? incoming : [incoming];
+    const seen = new Set(prev.map((e) => e?.id).filter(Boolean));
+    const next = [...prev];
+    for (const item of list) {
+      if (!item) continue;
+      if (item.id && seen.has(item.id)) continue;
+      if (item.id) seen.add(item.id);
+      next.push(item);
+    }
+    return next;
+  }, []);
+
+  // Surface auth/unavailable API states cleanly instead of silent failures.
+  useEffect(() => {
+    return onApiStatusIssue(({ status, detail }) => {
+      setToast({
+        message: status === 401
+          ? `Authentication required (401): ${detail}`
+          : status === 403
+            ? `Forbidden (403): ${detail}`
+            : `Service unavailable (503): ${detail}`,
+        type: 'error',
+      });
+    });
+  }, []);
+
   // WebSocket listeners (global, runs once)
   useEffect(() => {
     fetchIncidents();
     wsService.connect().catch(() => {});
-    const unsubEvent = wsService.on('event', (d) => setEvents(prev => [...prev, d.data]));
+    const unsubEvent = wsService.on('event', (d) => {
+      if (d?.data) setEvents(prev => appendUniqueEvents(prev, d.data));
+    });
     const unsubPrediction = wsService.on('prediction', (d) => {
       setPredictions(prev => mergePredictions(prev, d.data));
       // Only a brand-new push after the initial load may raise the alert.
@@ -205,7 +240,7 @@ export default function App() {
     });
     const unsubIntervention = wsService.on('intervention', (d) => {
       if (d?.data?.event) {
-        setEvents(prev => [...prev, d.data.event]);
+        setEvents(prev => appendUniqueEvents(prev, d.data.event));
       }
       if (d?.data?.message) {
         setToast({ message: 'DejaVu Ops posted a co-responder recommendation.', type: 'info' });
@@ -229,11 +264,15 @@ export default function App() {
       }
     });
     return () => { unsubEvent(); unsubPrediction(); unsubWarning(); unsubIntervention(); unsubPm(); unsubStatus(); unsubHindsight(); wsService.disconnect(); };
-  }, [fetchIncidents, openPredictionModal, mergePredictions]);
+  }, [fetchIncidents, openPredictionModal, mergePredictions, appendUniqueEvents]);
 
   const selectIncident = useCallback(async (id) => {
     setLoading(true);
     try {
+      const prevId = activeIncidentRef.current?.id;
+      if (prevId && prevId !== id) {
+        wsService.unsubscribeFromIncident(prevId);
+      }
       const incident = await incidentService.get(id);
       setCurrentIncident(incident);
       wsService.subscribeToIncident(id);
@@ -254,8 +293,10 @@ export default function App() {
       setCurrentIncident(incident);
       setEvents([]); setPredictions([]); setPostmortem(null);
       setShowNewModal(false);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+    } catch (error) {
+      const detail = error?.response?.data?.detail;
+      setToast({ message: typeof detail === 'string' ? detail : 'Could not create incident.', type: 'error' });
+    } finally { setLoading(false); }
   };
 
   const seedDemo = async () => {
@@ -326,7 +367,7 @@ export default function App() {
     try {
       const result = await eventService.createText(currentIncident.id, text);
       if (result.events) {
-        setEvents(prev => [...prev, ...result.events]);
+        setEvents(prev => appendUniqueEvents(prev, result.events));
       }
     } catch (e) { console.error(e); }
   };
@@ -500,7 +541,16 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="chassis-status">
+        <div className="chassis-status" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <OperatorAuthBar
+            onAuthenticated={(ok) => {
+              if (ok) {
+                setToast(null);
+                setAuthVersion((v) => v + 1);
+                fetchIncidents();
+              }
+            }}
+          />
           <span className="mono-tag">
             <span className={`led ${severity === 'CRITICAL' ? 'crit' : severity === 'WARNING' ? 'warn' : severity === 'RESOLVED' ? 'ok' : ''}`} />
             {severity || 'STANDBY'}
@@ -509,6 +559,7 @@ export default function App() {
       </header>
 
       <HindsightBar
+        key={`hs-${authVersion}`}
         latestRecall={latestHindsightRecall}
         currentNav={nav}
         onOpenDeployCheck={() => setNav('deploy')}
@@ -518,6 +569,7 @@ export default function App() {
       {/* Kept mounted: an edited configuration and an adopted rule survive navigation. */}
       <div className="gr-mount" style={{ display: nav === 'deploy' ? 'flex' : 'none' }}>
         <GuardrailCheck
+          key={`gr-${authVersion}`}
           isVisible={nav === 'deploy'}
           focusIncidentId={focusIncidentId}
           onClearFocus={() => setFocusIncidentId(null)}
@@ -525,9 +577,17 @@ export default function App() {
         />
       </div>
 
-      {nav === 'rules' && <RulesView onOpenDeployCheck={() => setNav('deploy')} />}
+      {nav === 'rules' && (
+        <Suspense fallback={<div className="board-loader"><span className="mono-tag">loading rules…</span></div>}>
+          <RulesView key={`rv-${authVersion}`} onOpenDeployCheck={() => setNav('deploy')} />
+        </Suspense>
+      )}
 
-      {nav === 'experiences' && <Experiences onOpenRules={() => setNav('rules')} />}
+      {nav === 'experiences' && (
+        <Suspense fallback={<div className="board-loader"><span className="mono-tag">loading experiences…</span></div>}>
+          <Experiences key={`ex-${authVersion}`} onOpenRules={() => setNav('rules')} />
+        </Suspense>
+      )}
 
       {nav === 'incidents' && (currentIncident ? (boardMode ? (
         /* ── board mode: inside the processor ── */
@@ -580,7 +640,9 @@ export default function App() {
                   <span className="mono-tag">processing signal…</span>
                 </div>
               ) : activeTab === 'graph' ? (
-                <CausalGraph events={events} predictions={incidentPredictions} incident={currentIncident} />
+                <Suspense fallback={<div className="board-loader"><span className="mono-tag">loading graph…</span></div>}>
+                  <CausalGraph events={events} predictions={incidentPredictions} incident={currentIncident} />
+                </Suspense>
               ) : activeTab === 'analysis' ? (
                 <AiAnalysisView analysis={aiAnalysis} onAnalyze={runAiAnalysis} analyzing={analyzing} />
               ) : (
@@ -840,7 +902,7 @@ export default function App() {
                   <>
                     <p className="receipt-title">{latestPrediction.predicted_failure}</p>
                     <div className={`receipt-metrics ${currentIncident.status === 'resolved' ? 'ok' : ''}`}>
-                      <span>{Math.round((latestPrediction.confidence || 0) * 100)}% CONFIDENCE</span>
+                      <span>{latestPrediction.is_synthetic ? 'SYNTHETIC PREVIEW' : 'ADVISORY FORECAST'}</span>
                       <span>·</span>
                       <span>ETA ~{latestPrediction.time_to_failure_minutes ?? '—'} MIN</span>
                     </div>
@@ -857,7 +919,7 @@ export default function App() {
                   </>
                 )}
                 <div className="receipt-rule dashed" />
-                <div className="receipt-foot">DEJAVU OPS · LOCAL REDACTION ON · {format(new Date(), 'HH:mm')}</div>
+                <div className="receipt-foot">DEJAVU OPS · ADVISORY · HUMAN REVIEW REQUIRED · {format(new Date(), 'HH:mm')}</div>
               </motion.div>
             </div>
           </motion.section>
@@ -884,7 +946,14 @@ export default function App() {
                 <span className="mono-tag ml-auto">{String(events.length).padStart(2, '0')}</span>
               </div>
               <div className="bay-scroll">
-                <TimelineView events={events} predictions={incidentPredictions} />
+                <TimelineView
+                  events={events}
+                  predictions={incidentPredictions}
+                  typeConfig={typeConfig}
+                  sourceConfig={sourceConfig}
+                  containerVariants={containerVariants}
+                  itemVariants={itemVariants}
+                />
               </div>
             </div>
 
@@ -917,6 +986,8 @@ export default function App() {
           <EmptyState onNew={() => setShowNewModal(true)} onSeed={seedDemo} onReplay={startReplay} seeding={seeding} replaying={replaying} />
         </div>
       ))}
+
+      {nav === 'incidents' && currentIncident && <IncidentEvidence key={currentIncident.id} incident={currentIncident} />}
 
       {/* Footer credit */}
       <footer className="app-footer font-mono">
@@ -958,130 +1029,6 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function TimelineView({ events, predictions }) {
-  const scrollRef = useRef(null);
-  const activePredictions = (predictions || []).filter(p => !p.outcome);
-
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [events.length, predictions.length]);
-
-  return (
-    <div className="max-w-[820px] mx-auto" ref={scrollRef}>
-      {events.length === 0 ? (
-        <div className="text-center py-20">
-          <div className="w-9 h-9 rounded-md flex items-center justify-center mx-auto mb-4" style={{ background: 'var(--elevated)', border: '1px solid var(--border)' }}>
-            <Activity size={16} style={{ color: 'var(--text-muted)' }} />
-          </div>
-          <p className="text-[12.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>No events yet</p>
-          <p className="text-[11.5px] mt-1" style={{ color: 'var(--text-muted)' }}>Submit an event below to get started</p>
-        </div>
-      ) : (
-        <div className="timeline-container">
-          <div className="timeline-axis" />
-          <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-2">
-            {events.map((evt, i) => {
-              const tc = typeConfig[evt.type] || typeConfig.action;
-              const sc = sourceConfig[evt.source] || sourceConfig.slack;
-              const TypeIcon = tc.icon;
-              const SourceIcon = sc.icon;
-              return (
-                <motion.div
-                  key={evt.id || i}
-                  variants={itemVariants}
-                  className="relative"
-                >
-                  <div className={`timeline-node ${evt.type}`} />
-                  <div className="timeline-card">
-                    <div className="flex items-start gap-2.5">
-                      <div className="event-icon">
-                        <TypeIcon size={12} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
-                          <span className={`tag tag-${evt.type}`}>{tc.label}</span>
-                          <span className={`tag tag-${evt.source}`}>
-                            <SourceIcon size={9} /> {sc.label}
-                          </span>
-                          <span className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                            {format(new Date(evt.timestamp), 'HH:mm:ss')}
-                          </span>
-                        </div>
-                        <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-primary)' }}>{evt.content}</p>
-                        <div className="flex items-center gap-3 mt-2 text-[10.5px] font-mono" style={{ color: 'var(--text-muted)' }}>
-                          <span className="flex items-center gap-1"><Users size={9} /> {evt.actor}</span>
-                          {evt.confidence < 1 && <span>{Math.round(evt.confidence * 100)}% confidence</span>}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EmptyState({ onNew, onSeed, onReplay, seeding, replaying }) {
-  return (
-    <div className="empty-state">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-        className="text-center max-w-lg px-6"
-      >
-        <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-5" style={{ background: 'var(--card)', border: '1px solid var(--line)', boxShadow: 'var(--shadow-sm)' }}>
-          <Brain size={20} style={{ color: 'var(--ink-2)' }} />
-        </div>
-
-        <h2 className="text-[20px] font-semibold mb-2" style={{ letterSpacing: '-0.02em' }}>Welcome to DejaVu Ops</h2>
-        <p className="text-[12.5px] mb-8 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          An AI war-room teammate that remembers past outages so your team never repeats the same mistake twice.
-        </p>
-
-        <div className="flex gap-2 justify-center flex-wrap">
-          <button onClick={onNew} className="btn btn-primary">
-            <Plus size={13} /> Create incident
-          </button>
-          <button onClick={onReplay} disabled={replaying} className="btn btn-ghost">
-            {replaying ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
-            Replay demo
-          </button>
-          <button onClick={onSeed} disabled={seeding} className="btn btn-ghost">
-            {seeding ? <Loader2 size={12} className="animate-spin" /> : <Database size={12} />}
-            Load demo
-          </button>
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="mt-10 grid grid-cols-3 gap-2 text-left"
-        >
-          {[
-            { icon: Brain, label: 'Predictive', desc: 'Reasons forward across all signals' },
-            { icon: Shield, label: 'Privacy first', desc: 'PII redaction before cloud' },
-            { icon: TrendingUp, label: 'Self-improving', desc: 'Tracks prediction accuracy' },
-          ].map((f) => (
-            <div key={f.label} className="glass-card p-3">
-              <f.icon size={13} style={{ color: 'var(--text-muted)' }} />
-              <p className="text-[11.5px] font-medium mt-2">{f.label}</p>
-              <p className="text-[10.5px] leading-relaxed mt-0.5" style={{ color: 'var(--text-muted)' }}>{f.desc}</p>
-            </div>
-          ))}
-        </motion.div>
-      </motion.div>
     </div>
   );
 }
@@ -1337,73 +1284,6 @@ function PostMortemView({ postmortem, onExport }) {
           {section.content}
         </motion.div>
       ))}
-    </motion.div>
-  );
-}
-
-function NewIncidentModal({ onClose, onCreate }) {
-  const [title, setTitle] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setLoading(true);
-    try { await onCreate(title.trim()); }
-    finally { setLoading(false); }
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="modal-overlay"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.92, y: 16 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 8 }}
-        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-        className="glass-panel p-6 w-full max-w-md"
-        style={{ background: 'var(--surface)', boxShadow: '0 18px 50px rgba(0,0,0,0.55)' }}
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-7">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-md flex items-center justify-center" style={{ background: 'var(--elevated)', border: '1px solid var(--border)' }}>
-              <Terminal size={14} style={{ color: 'var(--text-secondary)' }} />
-            </div>
-            <h2 className="text-[14px] font-semibold">New incident</h2>
-          </div>
-          <button onClick={onClose} style={{ color: 'var(--text-muted)' }} className="hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5"><X size={18} /></button>
-        </div>
-        <form onSubmit={handleSubmit}>
-          <label className="text-[11px] font-bold uppercase tracking-widest mb-2 block" style={{ color: 'var(--text-muted)' }}>Incident Title</label>
-          <input
-            type="text"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            placeholder="Payment API returning 500 errors..."
-            className="glass-input mb-6"
-            autoFocus
-          />
-          <div className="flex justify-end gap-2.5">
-            <button type="button" onClick={onClose} className="btn btn-ghost">Cancel</button>
-            <motion.button
-              type="submit"
-              disabled={!title.trim() || loading}
-              className="btn btn-primary"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-            >
-              {loading ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
-              Create
-            </motion.button>
-          </div>
-        </form>
-      </motion.div>
     </motion.div>
   );
 }

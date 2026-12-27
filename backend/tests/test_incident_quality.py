@@ -23,22 +23,19 @@ from app.services.outcome_classification import classify_outcome, is_negative_ou
 
 
 def test_embedding_model_is_the_supported_ga_model():
-    service = EmbeddingService()
-    assert service.model == "gemini-embedding-001"
-    assert "exp-03-07" not in service.model
-
     captured = {}
 
-    def fake_embed_content(**kwargs):
-        captured.update(kwargs)
-        return {"embedding": [0.5] * kwargs["output_dimensionality"]}
+    class _FakeProvider:
+        name = "google-genai"
 
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(embedding_module.genai, "embed_content", fake_embed_content)
-    try:
-        vector = asyncio.run(service.get_embedding("checkout pool exhausted"))
-    finally:
-        monkeypatch.undo()
+        async def embed_text(self, text, *, task_type="retrieval_document", dimension=768, timeout_seconds=30.0):
+            captured.update(model="gemini-embedding-001", output_dimensionality=dimension, text=text, task_type=task_type)
+            return [0.5] * dimension, "gemini-embedding-001"
+
+    service = EmbeddingService(provider=_FakeProvider())
+    assert service.model == "gemini-embedding-001"
+    assert "exp-03-07" not in service.model
+    vector = asyncio.run(service.get_embedding("checkout pool exhausted"))
 
     assert captured["model"] == "gemini-embedding-001"
     assert captured["output_dimensionality"] == 768
@@ -47,19 +44,16 @@ def test_embedding_model_is_the_supported_ga_model():
 
 
 def test_fallback_is_lexical_and_labelled_never_pseudorandom():
-    service = EmbeddingService()
+    class _FailingProvider:
+        name = "google-genai"
 
-    def failing_embed_content(**kwargs):
-        raise RuntimeError("429 quota exceeded")
+        async def embed_text(self, text, **kwargs):
+            raise RuntimeError("429 quota exceeded")
 
-    monkeypatch = pytest.MonkeyPatch()
-    monkeypatch.setattr(embedding_module.genai, "embed_content", failing_embed_content)
-    try:
-        first = asyncio.run(service.get_embedding("database pool exhausted during rollout"))
-        second = asyncio.run(service.get_embedding("database pool exhausted during rollout"))
-        unrelated = asyncio.run(service.get_embedding("certificate rotation for the CDN"))
-    finally:
-        monkeypatch.undo()
+    service = EmbeddingService(provider=_FailingProvider())
+    first = asyncio.run(service.get_embedding("database pool exhausted during rollout"))
+    second = asyncio.run(service.get_embedding("database pool exhausted during rollout"))
+    unrelated = asyncio.run(service.get_embedding("certificate rotation for the CDN"))
 
     assert service.mode == embedding_module.MODE_LEXICAL
     assert first == second, "the fallback must be deterministic"

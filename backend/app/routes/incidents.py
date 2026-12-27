@@ -1,22 +1,20 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional
 from uuid import UUID
 import asyncio
 import logging
 
+from ..security import require_admin_auth, require_api_auth
 from ..models.incident import Incident, IncidentCreate, IncidentUpdate, IncidentStatus
-from ..services.incident_memory import IncidentMemory
-from ..services.event_pipeline import EventPipeline
-from ..services.postmortem_engine import PostMortemEngine
-from ..services.gemini_service import GeminiService
+from ..services import local_incidents, runtime
 from ..websocket.manager import ws_manager
 
-router = APIRouter(prefix="/api/incidents", tags=["incidents"])
+router = APIRouter(prefix="/api/incidents", tags=["incidents"], dependencies=[Depends(require_api_auth)])
 logger = logging.getLogger(__name__)
 
-memory = IncidentMemory()
-pipeline = EventPipeline()
-postmortem_engine = PostMortemEngine(memory, GeminiService())
+memory = runtime.get_memory()
+pipeline = runtime.get_pipeline()
+postmortem_engine = runtime.get_postmortem_engine()
 
 # Resolve must return immediately; the draft refresh runs in the background
 # and broadcasts the final report when Gemini is done.
@@ -39,21 +37,27 @@ def _schedule_postmortem_refresh(incident_id: UUID) -> None:
 
 @router.post("/", response_model=Incident)
 async def create_incident(incident: IncidentCreate):
+    if local_incidents.offline_incidents():
+        return await asyncio.to_thread(local_incidents.create, incident)
     result = await memory.create_incident(incident)
     await pipeline.start_predictions(result.id)
     await ws_manager.broadcast_to_all(
-        {"type": "incident_created", "data": result.model_dump(mode="json")}
+        {"type": "incident_created"}
     )
     return result
 
 
 @router.get("/", response_model=List[Incident])
 async def list_incidents(status: Optional[IncidentStatus] = None):
+    if local_incidents.offline_incidents():
+        return await asyncio.to_thread(local_incidents.list_incidents, status)
     return await memory.list_incidents(status)
 
 
 @router.get("/{incident_id}", response_model=Incident)
 async def get_incident(incident_id: UUID):
+    if local_incidents.offline_incidents():
+        return await asyncio.to_thread(local_incidents.get, incident_id)
     incident = await memory.get_incident(incident_id)
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -62,6 +66,11 @@ async def get_incident(incident_id: UUID):
 
 @router.patch("/{incident_id}", response_model=Incident)
 async def update_incident(incident_id: UUID, update: IncidentUpdate):
+    if local_incidents.offline_incidents():
+        return await asyncio.to_thread(local_incidents.update, incident_id, update)
+    if update.status == IncidentStatus.RESOLVED and update.resolved_at is None:
+        from datetime import datetime, timezone
+        update = update.model_copy(update={"resolved_at": datetime.now(timezone.utc)})
     incident = await memory.update_incident(incident_id, update)
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -76,12 +85,14 @@ async def update_incident(incident_id: UUID, update: IncidentUpdate):
 
 @router.post("/{incident_id}/resolve", response_model=Incident)
 async def resolve_incident(incident_id: UUID):
-    from datetime import datetime
+    from datetime import datetime, timezone
 
     update = IncidentUpdate(
         status=IncidentStatus.RESOLVED,
-        resolved_at=datetime.utcnow(),
+        resolved_at=datetime.now(timezone.utc),
     )
+    if local_incidents.offline_incidents():
+        return await asyncio.to_thread(local_incidents.update, incident_id, update)
     incident = await memory.update_incident(incident_id, update)
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -92,8 +103,10 @@ async def resolve_incident(incident_id: UUID):
     return incident
 
 
-@router.delete("/{incident_id}")
+@router.delete("/{incident_id}", dependencies=[Depends(require_admin_auth)])
 async def delete_incident(incident_id: UUID):
+    if local_incidents.offline_incidents():
+        raise HTTPException(503, "Incident deletion requires the configured incident database.")
     try:
         await pipeline.stop_predictions(incident_id)
         memory.client.table("predictions").delete().eq("incident_id", str(incident_id)).execute()
@@ -101,5 +114,6 @@ async def delete_incident(incident_id: UUID):
         memory.client.table("post_mortems").delete().eq("incident_id", str(incident_id)).execute()
         memory.client.table("incidents").delete().eq("id", str(incident_id)).execute()
         return {"message": "Incident deleted"}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete: {str(e)}")
+    except Exception:
+        logger.exception("Failed to delete incident %s", incident_id)
+        raise HTTPException(status_code=500, detail="Failed to delete incident.")

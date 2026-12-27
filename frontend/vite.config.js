@@ -18,5 +18,16 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-flow', test: /node_modules[/\\](@reactflow|reactflow)[/\\]/ },
+            { name: 'vendor-motion', test: /node_modules[/\\]framer-motion[/\\]/ },
+            { name: 'vendor-ui', test: /node_modules[/\\](lucide-react|date-fns|axios)[/\\]/ },
+          ],
+        },
+      },
+    },
   },
 })

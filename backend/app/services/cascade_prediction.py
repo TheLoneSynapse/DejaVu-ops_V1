@@ -2,7 +2,7 @@ import asyncio
 import logging
 from typing import Optional, List, Dict
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ..config import settings
 from ..models.event import Event, EventType
@@ -57,8 +57,10 @@ class CascadePredictionService:
 
     async def generate_prediction(self, incident_id: UUID) -> Optional[Prediction]:
         incident_id_str = str(incident_id)
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         last_time = self._last_prediction_time.get(incident_id_str)
+        if last_time and last_time.tzinfo is None:
+            last_time = last_time.replace(tzinfo=timezone.utc)
         if last_time and (now - last_time).total_seconds() < PREDICTION_COOLDOWN_SECONDS:
             return None
 
@@ -103,8 +105,8 @@ class CascadePredictionService:
             suggested_action=result.get("suggested_action"),
         )
 
-    async def _store_and_broadcast(self, incident_id: UUID, prediction: Prediction):
-        self._last_prediction_time[str(incident_id)] = datetime.utcnow()
+    async def _store_and_broadcast(self, incident_id: UUID, prediction: Prediction) -> Prediction:
+        self._last_prediction_time[str(incident_id)] = datetime.now(timezone.utc)
         saved = await self.save_prediction(prediction)
 
         await ws_manager.send_prediction(
@@ -127,6 +129,7 @@ class CascadePredictionService:
             f"(confidence: {saved.confidence:.2f}, "
             f"time: {saved.time_to_failure_minutes}min)"
         )
+        return saved
 
     async def save_prediction(self, prediction: Prediction) -> Prediction:
         data = {
@@ -233,5 +236,5 @@ class CascadePredictionService:
             "correct_predictions": correct,
             "incorrect_predictions": incorrect,
             "unresolved_predictions": unresolved,
-            "avg_time_accuracy_minutes": round(avg_time_accuracy, 1) if avg_time_accuracy else None,
+            "avg_time_accuracy_minutes": round(avg_time_accuracy, 1) if avg_time_accuracy is not None else None,
         }

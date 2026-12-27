@@ -15,7 +15,7 @@ fi
 
 echo "Starting backend..."
 cd backend
-uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+PYTHONPATH="$(dirname "$PWD")" uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 &
 BACKEND_PID=$!
 
 echo "Starting frontend..."

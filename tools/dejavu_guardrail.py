@@ -25,6 +25,8 @@ from typing import Iterable, List, Optional, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from app.guardrails import (  # noqa: E402
     ManifestError,
@@ -44,6 +46,28 @@ _CONSOLE_MAP = {
     "×": "x", "→": "->", "·": "|", "≤": "<=", "≥": ">=",
     "—": "-", "–": "-", "…": "...", "“": '"', "”": '"', "’": "'", "‘": "'",
 }
+
+
+def _git(*args: str) -> Optional[str]:
+    """Run a read-only git command relative to ROOT; returns None on failure."""
+    try:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def _is_loopback_http(url: str) -> bool:
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    return parsed.scheme == "http" and (parsed.hostname or "").lower() in {"127.0.0.1", "localhost", "::1"}
 
 
 def _out(text: str = "") -> None:
@@ -412,6 +436,7 @@ def _build_result_payload(rule, verdicts) -> dict:
         "summary": verdict.get("message", "Check result unavailable"),
         "calculation": calc.get("math"),
         "suggested_math": str(suggested) if suggested is not None else None,
+        "suggested_math_expression": calc.get("suggested_math"),
         "suggested_setting": "DB_POOL_SIZE",
         "allocation": (rule.get("allocation") or {}).get("connections"),
         "peak_pods": calc.get("planned_pods"),
@@ -435,7 +460,24 @@ def _run_notify(args, github: bool) -> int:
     import os
 
     app_url = args.app_url.rstrip("/")
-    secret = args.secret
+    if not app_url.startswith("https://") and not (args.allow_insecure_local and _is_loopback_http(app_url)):
+        print(
+            "Error: --app-url must use https:// (or loopback http:// with --allow-insecure-local).",
+            file=sys.stderr,
+        )
+        return 2
+
+    secret = os.environ.get("NOTIFICATION_SECRET") or ""
+    if getattr(args, "secret", None):
+        print(
+            "Warning: --secret exposes credentials in process listings; set NOTIFICATION_SECRET env var instead.",
+            file=sys.stderr,
+        )
+        secret = args.secret
+    if not secret:
+        print("Error: NOTIFICATION_SECRET environment variable is required.", file=sys.stderr)
+        return 2
+
     rules_dir = Path(args.rules)
     rule_id = args.rule
 
@@ -593,10 +635,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     notify = sub.add_parser("notify", help="post check events to the notification service")
     notify.add_argument("--rules", default=".dejavu/rules")
     notify.add_argument("--rule", default="checkout-db-pool-budget")
-    notify.add_argument("--app-url", required=True, help="base URL of the notification service")
-    notify.add_argument("--secret", required=True, help="NOTIFICATION_SECRET for authentication")
+    notify.add_argument("--app-url", required=True, help="base URL of the notification service (https:// required)")
+    notify.add_argument("--secret", default=None, help="DEPRECATED: use NOTIFICATION_SECRET env var instead")
+    notify.add_argument("--allow-insecure-local", action="store_true", help="allow http:// for loopback testing only")
     notify.add_argument("--result-file", default=None, help="path to the check result JSON file (from --result-file)")
     notify.add_argument("--github", action="store_true", help="read GitHub Actions context for PR/run metadata")
+
+    from dejavu_ops.cli import _add_toolkit_subparsers, run_toolkit_command
+    _add_toolkit_subparsers(sub)
 
     args = parser.parse_args(argv)
     github = bool(getattr(args, "github", False) or os.environ.get("GITHUB_ACTIONS"))
@@ -605,7 +651,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return _run_demo(args)
     if args.command == "notify":
         return _run_notify(args, github)
-    return _dispatch(args, github)
+    if args.command == "check":
+        return _dispatch(args, github)
+    return run_toolkit_command(args)
 
 
 if __name__ == "__main__":
